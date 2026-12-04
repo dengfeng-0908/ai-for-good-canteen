@@ -3,6 +3,7 @@
 杭州青螺公益（浙江省青螺公益服务中心）「长辈食堂」项目：把一笔包裹在收货现场变成可核对的记录，让认捐、实收与差异都有据可查。赛道：**公益工作台**。
 
 - 题目原文：[docs/topic-07.md](docs/topic-07.md)（飞书原文照录）
+- 机构讲解会需求整理（验收硬指标、交付物、与原文的冲突）：[docs/requirements.md](docs/requirements.md)
 - 官方流程图：[docs/assets/schedule-official.png](docs/assets/schedule-official.png)
 - 当前进度与待办：[PROJECT_STATUS.md](PROJECT_STATUS.md)
 - 腾讯公益入口（微信里打开）：项目入口 `#小程序://腾讯公益/xTIAMyLM4dwM8ag`（负责人 12-04 提供）；题目文档给的「长辈食堂」筹物背景入口 `#小程序://腾讯公益/9wwPHrRT4FX1kdc`。两者都不是机构自建的 H5「长辈食堂小冰箱」。
