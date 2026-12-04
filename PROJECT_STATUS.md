@@ -10,8 +10,8 @@ Day 1。已选第 7 题。今晚 20:00 需求访谈，代码还没开始写。
 
 - [x] 建项目，存题目原文和官方赛程图
 - [x] 访谈问题清单：[docs/interview-2026-12-04.md](docs/interview-2026-12-04.md)
-- [x] GitHub 私有仓库：https://github.com/dengfeng-0908/ai-for-good-canteen （队友的 GitHub 用户名到了再邀请）
-- [ ] 20:00 需求访谈：把会中记录和积分口令记进访谈文件
+- [x] GitHub 仓库（12-04 起公开，之后视情况改私有）：https://github.com/dengfeng-0908/ai-for-good-canteen （队友的 GitHub 用户名到了再邀请）
+- [ ] 20:00 需求访谈：会中记录和积分口令记在 `materials/interview-notes-2026-12-04.md`（不进 git）
 - [ ] 会后：队长私聊小善发口令 → 邮箱验证 + WorkBuddy 账号登记 → 领「启动积分券码」（第 1 笔 500）
 - [ ] 会后：按访谈结果定字段、状态和样例；出技术方案（小克1 一份，Gemini 独立出一份），负责人拍板
 - [ ] 收到机构样例后放进 `materials/`，先查打码再用
