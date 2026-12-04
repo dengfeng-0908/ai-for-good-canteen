@@ -9,3 +9,6 @@ __pycache__/
 .env
 .env.*
 *.log
+
+# 本机交接与任务书（含派活记录，不公开）
+.local-state/
