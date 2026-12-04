@@ -1,0 +1,78 @@
+/* 通用样式：白底卡片、灰字、橙色或绿色强调。不模仿任何真实 App。 */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 390px; background: #f4f4f5; }
+body { font-family: "PingFang SC", "Hiragino Sans GB", sans-serif; color: #222; font-size: 15px; line-height: 1.45; position: relative; }
+body.wide, html.wide { width: 900px; }
+.orange { --accent: #f2711c; --accent-soft: #fff3ea; }
+.green { --accent: #12a05c; --accent-soft: #e9f8f0; }
+
+/* 示意标记 */
+.mark { position: absolute; top: 14px; right: 8px; z-index: 50; font-size: 11px; line-height: 16px; padding: 0 5px;
+  color: #c2410c; border: 1px solid #c2410c; border-radius: 4px; background: rgba(255,255,255,.92); font-weight: 600; letter-spacing: 1px; }
+
+/* 状态栏和导航 */
+.sb { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 64px 0 26px; font-weight: 600; font-size: 15px; background: #fff; }
+.sb-r { display: flex; gap: 5px; align-items: center; }
+.sig { display: flex; gap: 2px; align-items: flex-end; height: 11px; }
+.sig i { display: block; width: 3px; background: #222; border-radius: 1px; }
+.bat { width: 24px; height: 11px; border: 1.5px solid #222; border-radius: 3px; padding: 1px; }
+.bat i { display: block; width: 70%; height: 100%; background: #222; border-radius: 1px; }
+.nav { height: 44px; display: flex; align-items: center; justify-content: center; position: relative; background: #fff; font-size: 17px; font-weight: 600; border-bottom: 1px solid #eee; }
+.nav .back { position: absolute; left: 14px; font-size: 26px; font-weight: 300; color: #333; top: 2px; }
+.nav .more { position: absolute; right: 16px; font-size: 20px; color: #333; letter-spacing: 1px; }
+
+.page { padding: 12px; }
+.card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+.gray { color: #8a8a8f; }
+.small { font-size: 13px; }
+.tiny { font-size: 12px; }
+.acc { color: var(--accent); }
+.red { color: #e03131; }
+.bold { font-weight: 600; }
+.row { display: flex; align-items: center; justify-content: space-between; }
+.btn { display: inline-block; border: 1px solid #ddd; border-radius: 16px; padding: 3px 12px; font-size: 13px; color: #444; }
+.btn.acc-b { border-color: var(--accent); color: var(--accent); }
+.btn.fill { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tag { display: inline-block; font-size: 12px; padding: 0 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); line-height: 20px; }
+.code-big { font-size: 32px; font-weight: 700; color: var(--accent); letter-spacing: 1px; font-family: "SF Pro Display", "Helvetica Neue", "PingFang SC", sans-serif; }
+.hr { height: 1px; background: #f0f0f0; margin: 10px 0; }
+.mono { font-family: "SF Mono", Menlo, monospace; }
+
+/* 地图占位 */
+.map { height: 170px; background: #e7ebe4; position: relative; overflow: hidden; }
+
+/* 时间线 */
+.tl { position: relative; padding-left: 22px; }
+.tl .it { position: relative; padding-bottom: 14px; }
+.tl .it::before { content: ""; position: absolute; left: -17px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: #ccc; }
+.tl .it::after { content: ""; position: absolute; left: -14px; top: 16px; bottom: -4px; width: 2px; background: #eee; }
+.tl .it:last-child::after { display: none; }
+.tl .it.on::before { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* 商品卡 */
+.goods { display: flex; gap: 10px; padding: 10px 0; }
+.goods .pic { width: 64px; height: 64px; border-radius: 8px; flex: none; }
+.goods .info { flex: 1; }
+
+/* 短信与聊天 */
+.chat { background: #ededed; padding: 10px 12px 24px; }
+.chat .time { text-align: center; font-size: 12px; color: #999; margin: 12px 0 8px; }
+.msg { display: flex; gap: 8px; margin: 10px 0; align-items: flex-start; }
+.msg.me { flex-direction: row-reverse; }
+.avatar { width: 38px; height: 38px; border-radius: 6px; flex: none; color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+.bubble { background: #fff; border-radius: 6px; padding: 9px 11px; max-width: 270px; font-size: 15px; white-space: pre-wrap; word-break: break-all; }
+.msg.me .bubble { background: #a9e88a; }
+.who { font-size: 12px; color: #888; margin-bottom: 3px; }
+.sms .bubble { background: #e9e9eb; border-radius: 16px; max-width: 300px; }
+
+/* 面单照片 */
+.photo { padding: 26px 18px; }
+.label { background: #fff; color: #000; border: 2px solid #000; font-family: "PingFang SC", sans-serif; }
+.label .cell { border-bottom: 2px solid #000; padding: 6px 8px; }
+.label .cell:last-child { border-bottom: none; }
+.label .side { display: flex; }
+.label .side .k { width: 34px; flex: none; border-right: 2px solid #000; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; }
+.label .side .v { padding: 6px 8px; flex: 1; font-size: 14px; line-height: 1.4; }
+.barcode-wrap { text-align: center; padding: 8px 0 4px; }
+.barcode { display: block; margin: 0 auto; }
+.waybill { font-family: "SF Mono", Menlo, monospace; font-size: 17px; font-weight: 600; letter-spacing: 2px; text-align: center; }
