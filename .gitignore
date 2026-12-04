@@ -1,0 +1,11 @@
+# 机构材料不进 git（见 AGENTS.md）
+materials/
+.DS_Store
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.log
