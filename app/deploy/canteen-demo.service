@@ -6,7 +6,7 @@ After=network.target
 [Service]
 User=azureuser
 Group=azureuser
-WorkingDirectory=/home/azureuser/projects/ai-for-good-canteen/app
+WorkingDirectory=/home/azureuser/apps/canteen-demo/app
 EnvironmentFile=/home/azureuser/.config/canteen-demo/env
 Environment=HOST=127.0.0.1 PORT=3110 NODE_ENV=production
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
