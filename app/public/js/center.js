@@ -3,6 +3,10 @@
 import { center as api } from './api.js';
 import { h, $, mount, toast, clearToast, guard, demoBar, copy, statusTag, flagTags, confirmSheet, field, qtyText, itemText, pkgName } from './ui.js';
 
+// 食堂已收到：同单位的加总；单位不同的（比如需求按枚、收到 1 盒）原样列出
+const recvText = l => [l.arrived || !l.arrivedOther.length ? `${l.arrived} ${l.unit}` : null,
+  ...l.arrivedOther.map(o => `${o.qty ?? '?'} ${o.unit || ''}${o.spec ? `（${o.spec}）` : ''}`)].filter(Boolean).join(' + ');
+
 const app = $('#app');
 demoBar('示意页面 · 所有食堂与包裹数据均为演示样例');
 let ME = null;
@@ -163,7 +167,7 @@ function progressTab(id, d) {
         td('物资', h('b', {}, l.name)), h('td.r.num', { 'data-label': '需要' }, `${l.qty} ${l.unit}`),
         h('td.r.num', { 'data-label': '已认捐' }, `${l.pledged} ${l.unit}`),
         h('td.r.num', { 'data-label': '还差' }, l.over ? h('span.t-orange', {}, `超出 ${l.over} ${l.unit}`) : l.short ? h('span.t-red', {}, `${l.short} ${l.unit}`) : h('span.t-green', {}, '已满')),
-        h('td.r.num', { 'data-label': '已收到' }, `${l.arrived} ${l.unit}`)),
+        h('td.r.num', { 'data-label': '已收到' }, recvText(l))),
       l.otherUnits.map(o => h('tr.warn-row', {}, h('td', { colspan: 5 }, h('div.stack.tight', {},
         h('div', {}, h('b', {}, '需填换算：'), `有人认捐 ${o.qty ?? '?'} ${o.unit || ''} ${o.item}${o.spec ? '（' + o.spec + '）' : ''}，请填 1 ${o.unit || '?'} 等于多少${l.unit}`),
         h('div.row', {}, o.suggest ? h('button.btn.outline.sm', { type: 'button', onclick: e => guard(async () => { await api.convert(o.id, o.suggest.n); route(); }, e.currentTarget) }, `${o.suggest.text}，采用`) : null,

@@ -2,6 +2,10 @@
 import { donor as api } from './api.js';
 import { h, $, mount, toast, clearToast, guard, demoBar, maskEditor, cardEditor, statusTag, statusName, topbar, stickyBar, stepsBar, field, pickFile, copy } from './ui.js';
 
+// 食堂已收到：同单位的加总；单位不同的（比如需求按枚、收到 1 盒）原样列出
+const recvText = l => [l.arrived || !l.arrivedOther.length ? `${l.arrived} ${l.unit}` : null,
+  ...l.arrivedOther.map(o => `${o.qty ?? '?'} ${o.unit || ''}${o.spec ? `（${o.spec}）` : ''}`)].filter(Boolean).join(' + ');
+
 const slug = location.pathname.split('/')[2];
 const TOK = `canteen.tokens.${slug}`;
 const PROFILE = 'canteen.profile';
@@ -69,7 +73,7 @@ async function home() {
         return h('div.need-line', {},
           h('div.need-top', {}, h('span.name', {}, d.name), h('span.state', { class: full ? 'full' : 'short' }, full ? (d.pledged > d.qty ? `已满（多 ${d.pledged - d.qty} ${d.unit}）` : '已满') : `还差 ${d.qty - d.pledged} ${d.unit}`)),
           h('div.meter', { role: 'img', 'aria-label': `已认捐 ${d.pledged} / 需要 ${d.qty} ${d.unit}` }, h('i', { style: `width:${pct(d.pledged)}` })),
-          h('div.need-nums', {}, h('span', {}, '已认捐 ', h('b', {}, `${d.pledged} / ${d.qty}`), ` ${d.unit}`), h('span', {}, '食堂已收到 ', h('b', {}, d.arrived), ` ${d.unit}`),
+          h('div.need-nums', {}, h('span', {}, '已认捐 ', h('b', {}, `${d.pledged} / ${d.qty}`), ` ${d.unit}`), h('span', {}, '食堂已收到 ', h('b', {}, recvText(d))),
             d.otherUnits.length ? h('span.other', {}, '另有 ', d.otherUnits.map(o => `${o.qty ?? '?'} ${o.unit || ''}`).join('、'), `（待折算成${d.unit}）`) : null));
       }))),
     h('div.stack.tight', {},

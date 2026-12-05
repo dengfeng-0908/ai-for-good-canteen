@@ -153,7 +153,7 @@ async function extra() {
 
 // ---------- 在食堂清点 ----------
 const namesOf = p => (p.items.length ? p.items.map(i => i.name) : p.suggestNames || []).filter(Boolean);
-const whereFrom = p => `${pkgName(p)}${p.pickup_place ? ` · ${p.pickup_place}取回` : ''}`;
+const whereFrom = p => `${pkgName(p)}${p.pickup_place ? ` · ${p.pickup_place}` : ''}`;
 async function trip() {
   me = me || await api.me();
   const r = await api.trip();
@@ -242,7 +242,7 @@ async function count(p, reasons) {
         h('div.chip-row', {}, reasons.map(r => h('button.chip-btn', { type: 'button', class: it.reason === r ? 'on' : '', onclick: () => { it.reason = it.reason === r ? '' : r; renderItems(); } }, r))),
         note,
         !it.need ? h('button.btn.ghost.sm', { type: 'button', onclick: () => { it.open = false; it.reason = ''; it.reasonNote = ''; renderItems(); } }, '没有情况，收起') : null);
-    } else reasonEl = h('button.btn.warn.sm', { type: 'button', onclick: () => { it.open = true; renderItems(); } }, '有破损、少件或发错？点这里选原因');
+    } else reasonEl = h('button.btn.warn.sm', { type: 'button', onclick: () => { it.open = true; renderItems(); } }, '有破损、少件或发错？选原因');
     return h('div.count-item', { class: it.need ? 'need' : '', 'data-idx': idx },
       h('div.row', {}, h('b', {}, st.items.length > 1 ? `第 ${idx + 1} 样` : '这是什么'),
         st.items.length > 1 ? h('button.btn.ghost.sm', { type: 'button', style: 'margin-left:auto', onclick: () => { st.items.splice(idx, 1); renderItems(); } }, '删掉这一样') : null),

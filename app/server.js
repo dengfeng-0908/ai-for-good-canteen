@@ -281,7 +281,7 @@ on('GET', '/api/pub/batch/:slug', (req, { slug }) => {
   return {
     code: b.code, canteen: cn.name, round: b.round, pledgeStatus: b.pledge_status, arriveWindow: b.arrive_window, deadline: b.deadline,
     beneficiaries: b.beneficiaries,
-    demand: s.lines.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, pledged: l.pledged, arrived: l.arrived, otherUnits: l.otherUnits.map(o => ({ qty: o.qty, unit: o.unit, spec: o.spec, item: o.item })) })),
+    demand: s.lines.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, pledged: l.pledged, arrived: l.arrived, arrivedOther: l.arrivedOther.map(o => ({ qty: o.qty, unit: o.unit, spec: o.spec })), otherUnits: l.otherUnits.map(o => ({ qty: o.qty, unit: o.unit, spec: o.spec, item: o.item })) })),
     packages: pk.filter(p => !p.flag_unclaimed).map(p => D.publicPackage(db, p)),
     unclaimed: pk.filter(p => p.flag_unclaimed).map(p => D.publicPackage(db, p)),
     recognizer: recognizerOn(!!centerActor(req)),

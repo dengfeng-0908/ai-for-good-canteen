@@ -200,7 +200,7 @@ function isTailOnly(w) { return w != null && /^尾号/.test(String(w)); }
 function summarize(db, batch) {
   const demand = JSON.parse(batch.demand);
   const pledges = db.all('SELECT * FROM pledges WHERE batch_id = ? AND deleted = 0 AND confirmed = 1', batch.id);
-  const lines = demand.map(d => ({ ...d, pledged: 0, arrived: 0, otherUnits: [] }));
+  const lines = demand.map(d => ({ ...d, pledged: 0, arrived: 0, otherUnits: [], arrivedOther: [] }));
   const unmatched = [];
   for (const p of pledges) {
     const i = p.demand_idx;
@@ -217,7 +217,11 @@ function summarize(db, batch) {
     for (const it of JSON.parse(c.items)) {
       const i = matchDemand(it.name, demand);
       if (i != null && it.unit === lines[i].unit && it.qty != null) lines[i].arrived += Number(it.qty);
-      else arrivedOther.push({ name: it.name, qty: it.qty, unit: it.unit, spec: it.spec, demandName: i != null ? demand[i].name : null });
+      else {
+        const o = { name: it.name, qty: it.qty, unit: it.unit, spec: it.spec, demandName: i != null ? demand[i].name : null };
+        arrivedOther.push(o);
+        if (i != null) lines[i].arrivedOther.push(o); // 单位不同不硬加，原样列出来
+      }
     }
   }
   for (const L of lines) {

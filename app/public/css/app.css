@@ -435,3 +435,6 @@ details.card.more[open] { padding-bottom: var(--sp-4); }
 @media (max-width: 520px) { .brand-sub { display: none; } .navbar-inner { gap: 0 var(--sp-2); } }
 .todo-card .flag { white-space: nowrap; align-self: flex-start; }
 @media (max-width: 520px) { .todo-card .flag { display: none; } }
+
+/* 段落末行不留单个字（支持的浏览器才生效） */
+body { text-wrap: pretty; }
