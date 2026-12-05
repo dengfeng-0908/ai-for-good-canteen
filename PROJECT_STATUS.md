@@ -8,6 +8,8 @@ Day 2 晚。产品说明第二版写好了：[docs/prd.md](docs/prd.md)。README
 
 ## 下次从这里接着做
 
+0. demo（12-06 00:15 派给小克2，在 VPS `~/projects/ai-for-good-canteen` 的 `demo` 分支）：交回后小克1 验收、自己在手机和电脑上走一遍。公开网址 `https://canteen-demo.duckdns.org`（Caddy 已接，备份 `Caddyfile.bak-20261206-canteen`）。负责人要求反馈会演示 AI 识别：要负责人把智谱密钥填进 VPS 的 `~/.config/canteen-demo/env`。最终版搬到 WorkBuddy（已核实它的云服务带数据库、照片存储、能看图的模型，按资源点计费），demo 交回后再给小克2 派搬迁任务。
+
 1. 问部署过 WorkBuddy 托管的队友两件事：能不能存照片；能不能在服务器一侧调智谱接口（不把密钥放进网页）。两条都行，demo 直接做在 WorkBuddy 托管上；有一条不行，先放大阪 VPS（要改那台机器的 Caddy，先备份、验配置再重载，可回滚），最终交付再搬。
 2. 负责人定 PRD 第 14 节剩下的两条：demo 路线按第 11 节走（`samples/` 里不同村的包裹当成一批）；三个可选的隐私项收不收（捐赠人手机尾号、志愿者手机号、食堂电话，小克2 建议都收）。
 3. 部署定了以后，小克1 写任务书，demo 交小克2 做，小克1 验收，上线前在手机和电脑上各走一遍。
@@ -36,6 +38,7 @@ Day 2 晚。产品说明第二版写好了：[docs/prd.md](docs/prd.md)。README
 - 群聊导出和机构转发的聊天截图：`materials/wechat/`。`merged-records/` 里的截图没有完全脱敏，只能留在本机，发给识别服务前要先打码。
 - 机构讲解材料：`materials/briefing/`；12-04 访谈原始记录：`materials/interview-notes-2026-12-04.md`。
 - 队友的 demo：`materials/teammate-demo/`，只作参考。
+- 机构负责人的原型 v1.0 源码（12-05，负责人 12-06 转来）：`materials/org-prototype/src-v1.0/`，只作参考。单文件 HTML 加 WorkBuddy 云服务（PostgreSQL 加行级权限、手机验证码登录），识别用浏览器里的 Tesseract 只读运单号，物流查询走快递100。`数据字典.md`、`database.sql` 是搬到 WorkBuddy 时的现成样板。它的权限设置不照抄，按 PRD 第 5 节的隐私规则来。
 - 派活任务书在 `.local-state/handoff/`（本机，不进 git）。小克2 在 VPS 上用 `~/tasks/*.sh` 起，经 `ssh mac` 读写本仓库。
 
 ## 后面几天
@@ -48,4 +51,4 @@ Day 2 晚。产品说明第二版写好了：[docs/prd.md](docs/prd.md)。README
 
 - 队长是谁，5 个人怎么分工；队友的 GitHub 用户名。
 - 比赛发的 WorkBuddy 积分进哪个账号；第 1 笔 500 积分（发口令、邮箱验证、账号登记）领了没有。
-- 机构现有在线原型的查看权限，负责人申请了，还在等审批。
+- 机构原型里有「收货点」（片区中转站，志愿者在那收件清点，再分发到几家食堂）。真实群聊里是各食堂各有地址。以后是不是改成走中转站，要问机构，这会改志愿者那条路。
