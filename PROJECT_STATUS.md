@@ -8,7 +8,7 @@ Day 2 晚。产品说明第二版写好了：[docs/prd.md](docs/prd.md)。README
 
 ## 下次从这里接着做
 
-0. demo 第一版已上线：`https://canteen-demo.duckdns.org`（中心 `/c/`，密码在 VPS `~/.config/canteen-demo/env` 的 `CENTER_PASSWORD`；捐赠人和志愿者链接由中心页生成）。代码在 `demo` 分支（Mac 已 fetch），PRD 第 11 节 6 步走通，冒烟测试 71 项全过（小克1 12-05 23:50 在 VPS 复跑）。服务从独立工作区 `~/apps/canteen-demo` 跑，更新 = 在那里 `git checkout --detach demo` 后 `sudo systemctl restart canteen-demo`；VPS 开发仓库 `~/projects/ai-for-good-canteen` 可以随便切分支。看图现在接智谱 glm-5.3-flash（定价页标限时免费），密钥还没填；负责人想改用 WorkBuddy 的模型，等负责人在 WorkBuddy 桌面版建一个开了云服务的空应用、给出 endpoint 和 publishableKey，小克1 在 VPS 试能不能调。还差：负责人在手机微信和电脑上各走一遍；最终版搬到 WorkBuddy。
+0. demo 第一版已上线：`https://canteen-demo.duckdns.org`（中心 `/c/`，密码在 VPS `~/.config/canteen-demo/env` 的 `CENTER_PASSWORD`；捐赠人和志愿者链接由中心页生成）。代码在 `demo` 分支（Mac 已 fetch），PRD 第 11 节 6 步走通，冒烟测试 71 项全过（小克1 12-05 23:50 在 VPS 复跑）。服务从独立工作区 `~/apps/canteen-demo` 跑，更新 = 在那里 `git checkout --detach demo` 后 `sudo systemctl restart canteen-demo`；VPS 开发仓库 `~/projects/ai-for-good-canteen` 可以随便切分支。看图原先接智谱 glm-5.3-flash（密钥没填；小克2 说定价页标「限时免费」，负责人指出限时免费的是缓存，不是模型本身）；负责人想改用 WorkBuddy 的模型，等负责人在 WorkBuddy 桌面版建一个开了云服务的空应用、给出 endpoint 和 publishableKey，小克1 在 VPS 试能不能调。还差：负责人在手机微信和电脑上各走一遍；最终版搬到 WorkBuddy。
 
 1. 问部署过 WorkBuddy 托管的队友两件事：能不能存照片；能不能在服务器一侧调智谱接口（不把密钥放进网页）。两条都行，demo 直接做在 WorkBuddy 托管上；有一条不行，先放大阪 VPS（要改那台机器的 Caddy，先备份、验配置再重载，可回滚），最终交付再搬。
 2. 负责人定 PRD 第 14 节剩下的两条：demo 路线按第 11 节走（`samples/` 里不同村的包裹当成一批）；三个可选的隐私项收不收（捐赠人手机尾号、志愿者手机号、食堂电话，小克2 建议都收）。
