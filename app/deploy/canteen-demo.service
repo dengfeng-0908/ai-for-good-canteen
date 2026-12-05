@@ -1,0 +1,20 @@
+# 安装：sudo cp deploy/canteen-demo.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now canteen-demo
+[Unit]
+Description=Canteen materials demo (示意), 127.0.0.1:3110
+After=network.target
+
+[Service]
+User=azureuser
+Group=azureuser
+WorkingDirectory=/home/azureuser/apps/canteen-demo/app
+EnvironmentFile=/home/azureuser/.config/canteen-demo/env
+Environment=HOST=127.0.0.1 PORT=3110 NODE_ENV=production
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
+Restart=on-failure
+RestartSec=3
+MemoryMax=200M
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

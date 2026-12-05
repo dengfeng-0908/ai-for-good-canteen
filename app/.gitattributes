@@ -1,0 +1,2 @@
+# 示意在线表：行尾的制表符是空着的「备注」列，不是多余空白
+public/demo/*.tsv -whitespace

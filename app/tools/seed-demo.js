@@ -1,0 +1,174 @@
+// 造演示数据：往一个「空的」实例里经接口造出一批「柳溪1201」，各种情况都有，供演示和截图用。
+// 数据只用 samples/ 里的示意图和文字（包裹信息照 samples/truth.json 手抄，脚本不读它）。
+//
+// 用法（先另起一个临时实例：另开端口、临时数据目录）：
+//   node tools/seed-demo.js --base http://127.0.0.1:3120 --password <中心密码>
+//   也可以用环境变量 SEED_BASE、CENTER_PASSWORD。
+// 实例里已经有批次就不造，免得写进在用的数据。
+// 照片：samples/ 里是 PNG，服务只收 JPEG，脚本用 sips（macOS 自带）或 ImageMagick 转；都没有就停。
+// 取件短信上的到站时间写的是「12月3日」这类日期，「到站超过 3 天」按 2026-12 演示期算；别的日子跑，天数会不同。
+// 物资照片：samples/ 里没有拆箱照片，用 s10、s11（到货清单截图）代替，都标着「示意」。
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
+const BASE = (arg('--base') || process.env.SEED_BASE || '').replace(/\/$/, '');
+const PASSWORD = arg('--password') || process.env.CENTER_PASSWORD;
+if (!BASE || !PASSWORD) { console.error('用法：node tools/seed-demo.js --base http://127.0.0.1:3120 --password <中心密码>'); process.exit(1); }
+const SAMPLES = path.join(__dirname, '..', '..', 'samples');
+const APP_PUBLIC = path.join(__dirname, '..', 'public');
+
+// ---------- 图片：PNG 转 JPEG（长边不超过 1600，和手机上压缩的一样） ----------
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'canteen-seed-'));
+const has = cmd => { try { execFileSync('which', [cmd], { stdio: 'ignore' }); return true; } catch { return false; } };
+const CONVERT = has('sips') ? 'sips' : has('magick') ? 'magick' : has('convert') ? 'convert' : null;
+function jpeg(name) {
+  if (!CONVERT) throw new Error('没有 sips 或 ImageMagick，转不了示意图（在 Mac 上跑，或装 ImageMagick）');
+  const src = path.join(SAMPLES, 'images', `${name}.png`); const out = path.join(tmp, `${name}.jpg`);
+  if (CONVERT === 'sips') execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '75', '-Z', '1600', src, '--out', out], { stdio: 'ignore' });
+  else execFileSync(CONVERT, [src, '-resize', '1600x1600>', '-quality', '75', out], { stdio: 'ignore' });
+  return 'data:image/jpeg;base64,' + fs.readFileSync(out).toString('base64');
+}
+
+// ---------- 接口 ----------
+// 中心和捐赠人分开带 cookie：捐赠人的请求不能带中心的登录，不然会记成「中心转入」
+const jar = { center: '', donor: '' };
+async function call(method, url, body, { who = 'center', token } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (who !== 'vol' && jar[who]) headers.Cookie = jar[who];
+  if (token) headers['X-Token'] = token;
+  const res = await fetch(BASE + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const sc = res.headers.get('set-cookie'); if (sc && who !== 'vol') jar[who] = sc.split(';')[0];
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${method} ${url} → ${res.status} ${text.slice(0, 200)}`);
+  return text ? JSON.parse(text) : null;
+}
+const C = { get: u => call('GET', u), post: (u, b) => call('POST', u, b) };
+const P = { get: u => call('GET', u, null, { who: 'donor' }), post: (u, b) => call('POST', u, b, { who: 'donor' }) };
+let VT = '';
+const V = { get: u => call('GET', u, null, { who: 'vol', token: VT }), post: (u, b) => call('POST', u, b, { who: 'vol', token: VT }) };
+
+// ---------- 照 samples/ 示意图写的包裹 ----------
+// s05 订单列表：小鹿寄的两个包裹
+const S05 = [
+  { courier: '韵达快递', waybill: '4320587963421', pickup_code: '12-4-3315', pickup_place: '柳溪村便民驿站', arrival_text: '昨天 16:23' },
+  { courier: '申通快递', waybill: '772039584716205', pickup_code: '8-2-1093', pickup_place: '某某镇快递超市', arrival_text: '今天 14:09' },
+];
+const S05_ITEMS = [
+  { name: '压榨一级花生油', qty: '2', unit: '桶', spec: '5L', pkg: 0 },
+  { name: '东北大米', qty: '1', unit: '袋', spec: '10kg', pkg: 1 },
+  { name: '农家土鸡蛋', qty: '1', unit: '盒', spec: '30枚装', pkg: 1 },
+];
+// s02 驿站通知：九月寄的两个包裹（只有取件码，没有运单号）
+const S02 = [
+  { courier: '韵达快递', waybill: null, pickup_code: '12-4-2081', pickup_place: '某某镇便民驿站', arrival_text: null },
+  { courier: '申通快递', waybill: null, pickup_code: 'A12-3-015', pickup_place: '石桥村智能快递柜', arrival_text: '今天 09:12' },
+];
+const S02_ITEMS = [
+  { name: '压榨菜籽油', qty: '2', unit: '桶', spec: '5L', pkg: 0 },
+  { name: '农家土鸡蛋', qty: '1', unit: '盒', spec: '30枚', pkg: 1 },
+];
+// s01 驿站通知：匿名捐赠人寄的大米
+const S01 = [{ courier: '中通快递', waybill: null, pickup_code: '12-3-0417', pickup_place: '某某镇便民驿站', arrival_text: null }];
+const S01_ITEMS = [{ name: '东北珍珠大米', qty: '1', unit: '袋', spec: '10kg', pkg: 0 }];
+// s15 物流详情：还在路上（只填了快递公司和运单号），收货地写的是桃源村 → 批次待定
+const S15 = [{ courier: '极兔速递', waybill: 'JT5203817466250', dest: '桃源村长辈食堂' }];
+const S15_ITEMS = [{ name: '农家土鸡蛋', qty: '2', unit: '盒', spec: '30枚装', pkg: 0 }];
+// s04 物流详情：大橙子先登记了运单号（在路上），志愿者后来传的到站信息并进来，12-02 到站，没人取
+const S04_REG = [{ courier: '中通快递', waybill: '78512063984417' }];
+const S04_ITEMS = [{ name: '挂面', qty: '2', unit: '箱', spec: '每箱6斤', pkg: 0 }];
+const S04_SMS = [{ courier: '中通快递', waybill: '78512063984417', pickup_code: null, pickup_place: '石桥村小卖部快递点', arrival_text: '12-02 11:08' }];
+// s06、s07 取件短信：志愿者传的，没人登记 → 待认领
+const S06 = [
+  { courier: '申通快递', waybill: '尾号6372', pickup_code: '12-4-5021', pickup_place: '石桥村韵达快递超市', arrival_text: '12月4日 10:21' },
+  { courier: '申通快递', waybill: '尾号1945', pickup_code: '12-4-5088', pickup_place: '石桥村韵达快递超市', arrival_text: '12月4日 16:47' },
+];
+const S07 = [
+  { courier: '中通快递', waybill: null, pickup_code: '802371', pickup_place: '柳溪村村委会智能柜 3 号柜', arrival_text: '12月3日 18:05' },
+  { courier: '极兔速递', waybill: '尾号4417', pickup_code: null, pickup_place: '桃源村代收点（村口小卖部）', arrival_text: '12月4日 09:40' },
+];
+
+async function register(slug, shot, card, who) {
+  const photoIds = shot ? [(await P.post(`/api/pub/batch/${slug}/photo`, { image: jpeg(shot) })).photoId] : [];
+  return P.post(`/api/pub/batch/${slug}/register`, { photoIds, card, ...who });
+}
+
+async function main() {
+  console.log(`往 ${BASE} 造演示数据（照片转换：${CONVERT || '没有'}）`);
+  if (!CONVERT) throw new Error('没有 sips 或 ImageMagick，转不了示意图');
+  await C.post('/api/center/login', { password: PASSWORD });
+  if ((await C.get('/api/center/overview')).batches.length) throw new Error('这个实例里已经有批次了。种子脚本只往空实例里造，请另起一个临时实例');
+  const canteen = (await C.get('/api/center/canteens'))[0];
+
+  // 中心：志愿者链接、发布一批、导入接龙（表格 + 群里文字）
+  const vol = await C.post('/api/center/volunteers', { canteenId: canteen.id, name: '王老师（示意）', phone: '13800000000' });
+  VT = vol.link.split('/v/')[1];
+  const nb = await C.post('/api/center/batches', { canteenId: canteen.id, collectDate: '2026-12-01', beneficiaries: '36', arriveWindow: '12月3日—12月8日', deadline: '12月5日',
+    demand: [{ name: '油', qty: 5, unit: '桶' }, { name: '米', qty: 200, unit: '斤' }, { name: '鸡蛋', qty: 300, unit: '枚' }] });
+  const slug = nb.link.split('/b/')[1];
+  const sheet = fs.readFileSync(path.join(APP_PUBLIC, 'demo/s13_sheet.tsv'), 'utf8');
+  const pv = await C.post(`/api/center/batch/${nb.id}/import/preview`, { text: sheet });
+  const g = pv.groups.find(x => x.matchesBatch);
+  await C.post(`/api/center/batch/${nb.id}/import/commit`, { source: 'table', rows: g.rows, removeIds: [], newDemand: g.newDemand });
+  // s14 群聊：识别服务不一定开着，这里直接按 s14 的原话写成确认过的两条
+  await C.post(`/api/center/batch/${nb.id}/import/commit`, { source: 'chat', rows: [
+    { donor: '小鹿', item: '菜籽油', qty_raw: '两桶', qty: 2, unit: '桶', change: '新增', raw_line: '小鹿：已买两桶菜籽油 @长辈食堂中心' },
+    { donor: '阿May', item: '大米', qty_raw: '2 袋', qty: 2, unit: '袋', change: '新增', raw_line: '阿May：我下单了大米 2 袋，寄柳溪村的' }] });
+  // 筹物通知已经发到群里
+  const notice = (await C.get('/api/center/drafts')).find(d => d.kind === '筹物通知');
+  await C.post(`/api/center/draft/${notice.id}/sent`, {});
+  console.log(`  发布 ${nb.code}，导入认捐`);
+
+  // 捐赠人登记
+  const xiaolu = await register(slug, 's05_orders_pending', { packages: S05, items: S05_ITEMS }, { name: '小鹿', anonymous: false, tail: '5678' });
+  const jiuyue = await register(slug, 's02_station_list', { packages: S02, items: S02_ITEMS }, { name: '九月', anonymous: false, tail: '2468' });
+  const anon = await register(slug, 's01_station_card', { packages: S01, items: S01_ITEMS }, { name: '', anonymous: true, tail: '' });
+  await register(slug, 's15_logistics_signed', { packages: S15, items: S15_ITEMS }, { name: '', anonymous: true, tail: '', note: '两盒鸡蛋，30 枚一盒' });
+  await register(slug, null, { packages: S04_REG, items: S04_ITEMS }, { name: '大橙子', anonymous: false, tail: '' });
+  console.log('  5 位捐赠人登记了 7 个包裹');
+
+  // 志愿者：传取件短信（s06、s07、s04），到驿站取件
+  const sms = await V.post('/api/vol/photo', { kind: 'sms', image: jpeg('s06_sms_pickup_code') });
+  await V.post('/api/vol/sms', { photoId: sms.photoId, packages: S06 });
+  const sms7 = await V.post('/api/vol/photo', { kind: 'sms', image: jpeg('s07_sms_locker_tail') });
+  await V.post('/api/vol/sms', { photoId: sms7.photoId, packages: S07 });
+  await V.post('/api/vol/sms', { packages: S04_SMS });
+  const all = (await V.get('/api/vol/pickups')).groups.flatMap(x => x.items);
+  const byCode = c => all.find(p => p.pickup_code === c);
+  const [pA, pB] = [byCode(S05[0].pickup_code), byCode(S05[1].pickup_code)];
+  for (const p of [pA, pB, byCode(S02[0].pickup_code), byCode(S01[0].pickup_code)]) await V.post(`/api/vol/pkg/${p.id}/picked`, {});
+  await V.post(`/api/vol/pkg/${byCode(S06[1].pickup_code).id}/notfound`, { note: '驿站说没看到这个件' });
+  console.log('  志愿者传了 3 张取件短信，取了 4 个包裹，报了 1 个没找到');
+
+  // 在食堂清点 s05 的两个包裹：花生油少一桶；食堂确认
+  async function count(p, label, goodsShot, items) {
+    await V.post(`/api/vol/pkg/${p.id}/count-start`, {});
+    const lb = await V.post('/api/vol/photo', { kind: 'label', image: jpeg(label), packageId: p.id });
+    const gd = await V.post('/api/vol/photo', { kind: 'goods', image: jpeg(goodsShot), packageId: p.id });
+    await V.post(`/api/vol/pkg/${p.id}/count`, { labelPhotoId: lb.photoId, waybillRead: p.waybill, goodsPhotoIds: [gd.photoId], items });
+    return gd.photoId;
+  }
+  await count(pA, 's08_label_flat', 's11_arrival_list_messy', [{ name: '压榨一级花生油', qty: 1, unit: '桶', spec: '5L', reason: '少了', reasonNote: '箱子里只有一桶' }]);
+  const goodsB = await count(pB, 's09_label_handwriting', 's10_arrival_list', [{ name: '东北大米', qty: 1, unit: '袋', spec: '10kg' }, { name: '农家土鸡蛋', qty: 1, unit: '盒', spec: '30枚装' }]);
+  await V.post('/api/vol/trip/confirm', { confirmerName: '厨房某某（示意）', dissent: {} });
+  console.log('  清点 2 个包裹（花生油少一桶），食堂确认');
+
+  // 中心核对 s05 的第二个包裹（对上小鹿表格里的鸡蛋认捐），勾物资照片公开 → 回执草稿
+  const d = await C.get(`/api/center/pkg/${pB.id}`);
+  const pledge = d.pledgeOptions.find(o => o.donor === '小鹿' && o.item === '鸡蛋');
+  await C.post(`/api/center/pkg/${pB.id}/verify`, { batchId: nb.id, registrationId: d.pkg.registration_id, pledgeId: pledge ? pledge.id : null, publicPhotoIds: [goodsB], keepMismatch: false, conclusion: '' });
+  console.log('  中心核对 1 个包裹，出了回执草稿');
+
+  const o = await C.get('/api/center/overview');
+  console.log(`\n清单：没人取 ${o.lists.noPickup}，待认领 ${o.lists.unclaimed}，数量对不上 ${o.lists.mismatch}`);
+  console.log(`中心：${BASE}/c/`);
+  console.log(`志愿者：${vol.link}`);
+  console.log(`捐赠人（批次页）：${nb.link}`);
+  console.log(`捐赠人「我登记的包裹」：在批次页的 localStorage 里放 canteen.tokens.${slug} = ${JSON.stringify([xiaolu.donorToken])}；或用尾号 5678 找回`);
+  console.log(JSON.stringify({ volToken: VT, slug, batchId: nb.id, donorToken: xiaolu.donorToken, jiuyueToken: jiuyue.donorToken, anonToken: anon.donorToken, pkgA: pA.id, pkgB: pB.id }));
+}
+
+main().catch(e => { console.error('✗ ' + e.message); process.exitCode = 1; }).finally(() => fs.rmSync(tmp, { recursive: true, force: true }));
