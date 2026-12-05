@@ -126,7 +126,7 @@ async function newBatch() {
       h('h2', {}, '基本信息'),
       h('div.grid-3', {}, field('选择食堂', sel), field('筹集日期', date), field('受益长辈人数', ben)), info,
       h('hr.divider'),
-      h('div.row', {}, h('h2', {}, '需要的物资'), h('button.btn.ghost.sm', { type: 'button', style: 'margin-left:auto', onclick: () => { mount(rows); addRow('油', 5, '桶'); addRow('米', 200, '斤'); addRow('鸡蛋', 300, '枚'); ben.value = '36'; date.value = `${d.getFullYear()}-12-01`; syncInfo(); } }, '演示用：照 s12 示意筹物通知填')),
+      h('div.row', {}, h('h2', {}, '需要的物资'), h('button.btn.ghost.sm', { type: 'button', style: 'margin-left:auto', onclick: () => { mount(rows); addRow('油', 5, '桶'); addRow('米', 200, '斤'); addRow('鸡蛋', 300, '枚'); ben.value = '36'; date.value = `${d.getFullYear()}-12-01`; syncInfo(); } }, '演示用：填入示例需求')),
       rows, h('div', {}, h('button.btn.secondary.sm', { type: 'button', onclick: () => addRow() }, '＋ 加一行')),
       h('hr.divider'),
       h('h2', {}, '时间安排'),
@@ -166,7 +166,7 @@ function progressTab(id, d) {
       h('tbody', {}, d.summary.lines.map(l => [h('tr', {},
         td('物资', h('b', {}, l.name)), h('td.r.num', { 'data-label': '需要' }, `${l.qty} ${l.unit}`),
         h('td.r.num', { 'data-label': '已认捐' }, `${l.pledged} ${l.unit}`),
-        h('td.r.num', { 'data-label': '还差' }, l.over ? h('span.t-orange', {}, `超出 ${l.over} ${l.unit}`) : l.short ? h('span.t-red', {}, `${l.short} ${l.unit}`) : h('span.t-green', {}, '已满')),
+        h('td.r.num', { 'data-label': '还差' }, l.over ? h('span.t-green', {}, `已满（多 ${l.over} ${l.unit}）`) : l.short ? h('span.t-red', {}, `${l.short} ${l.unit}`) : h('span.t-green', {}, '已满')),
         h('td.r.num', { 'data-label': '已收到' }, recvText(l))),
       l.otherUnits.map(o => h('tr.warn-row', {}, h('td', { colspan: 5 }, h('div.stack.tight', {},
         h('div', {}, h('b', {}, '需填换算：'), `有人认捐 ${o.qty ?? '?'} ${o.unit || ''} ${o.item}${o.spec ? '（' + o.spec + '）' : ''}，请填 1 ${o.unit || '?'} 等于多少${l.unit}`),
@@ -271,7 +271,7 @@ function pledgeTab(d) {
 }
 function draftCard(d) {
   return h('section.card', {},
-    h('div.card-head', {}, h('div', {}, h('span.tag', { class: d.kind === '回执' ? 'done' : 'picked' }, d.kind), ' ', h('b', {}, d.code || ''), h('span.small.faint', {}, `　${d.created || ''}`)),
+    h('div.card-head', {}, h('div', {}, h('span.tag', { class: d.kind === '回执' ? 'done' : 'picked' }, d.kind), ' ', d.to ? h('b', {}, `发给：${d.to} · `) : null, h('b', {}, d.code || ''), h('span.small.faint', {}, `　${d.created || ''}`)),
       h('div.right', {},
         h('button.btn.sm', { type: 'button', onclick: e => copy(d.text, e.currentTarget, '已复制，去微信粘贴') }, '复制文字'),
         d.sent_at ? h('span.tag.ok', {}, `已发 ${d.sent || ''}`) : h('button.btn.secondary.sm', { type: 'button', onclick: e => guard(async () => { await api.draftSent(d.id); await route(); toast('标好了'); }, e.currentTarget) }, '标为已发'))),

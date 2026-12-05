@@ -466,7 +466,7 @@ on('GET', '/api/vol/trip', req => {
   const v = needVolunteer(req);
   const pk = db.all(`SELECT * FROM packages WHERE canteen_id = ? AND status = '已取' ORDER BY picked_at`, v.canteen_id);
   return {
-    reasons: D.REASONS,
+    reasons: D.REASONS.filter(r => r !== '找不到对应的认捐'), // 志愿者不知道有哪些认捐，这条留给中心
     packages: pk.map(p => {
       const c = db.get('SELECT * FROM counts WHERE package_id = ?', p.id);
       const reg = p.registration_id && db.get('SELECT card_final FROM registrations WHERE id = ?', p.registration_id);
@@ -656,7 +656,7 @@ on('GET', '/api/center/batch/:id', (req, { id }) => {
     summary: s,
     pledges: db.all('SELECT * FROM pledges WHERE batch_id = ? AND deleted = 0 ORDER BY id', b.id).map(p => ({ ...p, uncertain: J(p.uncertain) })),
     packages: db.all('SELECT * FROM packages WHERE batch_id = ? OR (batch_id IS NULL AND canteen_id = ?) ORDER BY id', b.id, b.canteen_id).map(p => staffPackage(p, true)),
-    drafts: db.all('SELECT * FROM drafts WHERE batch_id = ? ORDER BY id DESC', b.id),
+    drafts: db.all('SELECT * FROM drafts WHERE batch_id = ? ORDER BY id DESC', b.id).map(d => ({ ...d, to: draftTo(d) })),
   };
 });
 // 导入接龙：表格按表头读，不经模型；群里的文字交模型读成认捐行。都先给中心看，确认后才算数
@@ -892,9 +892,15 @@ on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
     return { ok: true, receipt };
   });
 });
+// 回执写明发给谁：草稿的 ref 是 package:<id>，经包裹找到登记的称呼
+function draftTo(d) {
+  if (d.kind !== '回执' || !d.ref || !d.ref.startsWith('package:')) return null;
+  const p = db.get('SELECT registration_id FROM packages WHERE id = ?', +d.ref.slice(8));
+  return p && p.registration_id ? D.displayName(db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id)) : null;
+}
 on('GET', '/api/center/drafts', req => {
   needCenter(req);
-  return db.all('SELECT d.*, b.code FROM drafts d LEFT JOIN batches b ON b.id = d.batch_id ORDER BY d.sent_at IS NOT NULL, d.id DESC').map(d => ({ ...d, created: D.fmtTime(d.created_at), sent: D.fmtTime(d.sent_at) }));
+  return db.all('SELECT d.*, b.code FROM drafts d LEFT JOIN batches b ON b.id = d.batch_id ORDER BY d.sent_at IS NOT NULL, d.id DESC').map(d => ({ ...d, to: draftTo(d), created: D.fmtTime(d.created_at), sent: D.fmtTime(d.sent_at) }));
 });
 on('POST', '/api/center/draft/:id/sent', (req, { id }) => {
   const a = needCenter(req);

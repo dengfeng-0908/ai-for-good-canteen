@@ -242,9 +242,9 @@ details.more > .body { display: flex; flex-direction: column; gap: var(--sp-3); 
 .qty-input::placeholder { font-family: var(--font-sans); font-size: 18px; font-weight: 400; }
 .qty-unit { min-width: 72px; border-radius: var(--radius-md); background: var(--bg-subtle); border: 1.5px dashed var(--line-strong); color: var(--ink-3); font-size: 18px; display: flex; align-items: center; justify-content: center; padding: 0 8px; text-align: center; }
 .qty-unit.set { background: var(--brand-soft); border: 1.5px solid var(--brand-line); color: var(--brand); font-size: 22px; font-weight: 700; }
-.unit-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.unit-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .unit-btn { font: inherit; min-height: 50px; border-radius: var(--radius-md); border: 1.5px solid var(--line-strong); background: var(--bg-surface); color: var(--ink-1); font-size: 20px; font-weight: 600; cursor: pointer; position: relative; }
-.unit-btn.reg { border: 2px solid var(--brand); color: var(--brand); }
+.unit-btn.reg { border: 2px dashed var(--brand); color: var(--brand); }
 .unit-btn.reg::after { content: "登记写的"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); font-size: 11px; line-height: 16px; padding: 0 4px; background: var(--brand); color: #fff; border-radius: 4px; white-space: nowrap; font-weight: 600; }
 .unit-btn.on { background: var(--brand); color: #fff; border-color: var(--brand); }
 .hint-chip { font: inherit; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: var(--radius-md); border: 1.5px dashed var(--brand-line); background: var(--brand-soft); color: var(--brand); font-size: var(--text-sm); cursor: pointer; align-self: flex-start; min-height: 44px; }

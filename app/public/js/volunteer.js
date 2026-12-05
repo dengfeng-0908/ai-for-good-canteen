@@ -205,7 +205,7 @@ async function count(p, reasons) {
     inp.addEventListener('input', check);
     mount(labelBody, h('div.row', {}, h('img.thumb', { src: photoUrl(`/photo/${r.photoId}`), alt: '面单' }),
       h('div.grow', {}, field(me.recognizer ? '读出的运单号（可以改）' : '运单号（现在不能自动识别，请照面单填）', inp))),
-      res, h('div.row', {}, h('button.btn.ghost.sm', { type: 'button', onclick: labelStart }, '重拍面单')));
+      res, h('div.row', {}, h('button.btn.secondary.sm', { type: 'button', onclick: labelStart }, '重拍面单')));
     check();
   }
   labelStart();

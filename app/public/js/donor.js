@@ -37,7 +37,7 @@ function pkgItem(p, mine) {
     mine ? receiptBox(p) : null);
 }
 function receiptBox(p) {
-  if (!p.receipt) return h('p.small.faint', { style: 'margin-top:6px' }, '食堂清点、中心核对后，这里会出回执。');
+  if (!p.receipt) return h('p.small.faint', { style: 'margin-top:6px' }, p.status === '已清点' ? '食堂已清点，中心核对后这里会出回执。' : '食堂清点、中心核对后，这里会出回执。');
   // 回执里的网址就是这一页，不再把整串网址露出来
   const text = p.receipt.replace(location.origin + location.pathname, '').replace(/照片见：\s*。?/, '');
   return h('div.stack.tight', { style: 'margin-top:8px' },
@@ -101,7 +101,7 @@ async function register() {
         shots.push(ed);
         const box = h('div.card.tight', {}, h('div.mask-wrap', {}, ed.canvas),
           h('div.toolbar', {}, h('button.btn.secondary.sm', { type: 'button', onclick: ed.undo }, '撤销一笔'),
-            h('button.btn.ghost.sm', { type: 'button', onclick: () => { shots.splice(shots.indexOf(ed), 1); box.remove(); sync(); } }, '不要这张')));
+            h('button.btn.secondary.sm', { type: 'button', onclick: () => { shots.splice(shots.indexOf(ed), 1); box.remove(); sync(); } }, '不要这张')));
         shotsBox.append(box);
       } catch (e) { toast(e.message, true); }
     }
@@ -132,7 +132,7 @@ async function register() {
       h('p.lead', {}, '传下单截图或物流截图，系统读出快递和物品，您核对一下就好。'),
       tip, shotsBox, pickBtn,
       field('补充一句', note, { optional: true }),
-      h('p.foot-note', {}, '示意 demo · 只用编好的示意截图（samples/ 里的 s05 等）')),
+      h('p.foot-note', {}, '示意 demo · 请勿上传真实订单截图')),
     stickyBar(next));
   sync();
 }
@@ -172,8 +172,9 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
       msg ? h('div.note.warn', {}, msg) : h('p.lead', {}, unc ? `标橙的 ${unc} 处没读准，请改一下；其余不对点「修改这个包裹」。` : '都读出来了，看一眼没问题就点「确认登记」；不对点「修改这个包裹」。'),
       ed.el,
       h('section.card', {}, h('h2', {}, '留个称呼（方便给您发回执）'),
-        h('div.grid-2', {}, field('称呼（进度页上显示）', name), field('手机尾号 4 位', tail, { optional: true })),
+        field('称呼（进度页上显示）', name),
         h('label.check', {}, anon, h('span', {}, '匿名（进度页上显示「一位爱心人士」）')),
+        field('手机尾号 4 位', tail, { optional: true }),
         h('p.small.muted', {}, '尾号用来换手机时找回回执，不会公开显示。')),
       h('p.foot-note', {}, '示意 demo · 数据全部是编的示意样例')),
     stickyBar(ok));
