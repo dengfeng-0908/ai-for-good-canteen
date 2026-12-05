@@ -87,12 +87,14 @@ async function register() {
   const next = h('button', { class: 'bigbtn', style: 'width:100%;padding:14px', onclick: () => guard(async () => {
     if (!shots.length) { toast('先选一张下单或物流截图', true); return; }
     const photoIds = [];
-    for (const s of shots) photoIds.push((await api.uploadShot(slug, s.dataUrl())).photoId);
     let card = { packages: [{}], items: [{ pkg: 0 }], uncertain: [] }; let msg = null;
+    // 照片传不上（太多、存储满了）也不卡住：直接手动填
+    try { for (const s of shots) photoIds.push((await api.uploadShot(slug, s.dataUrl())).photoId); }
+    catch (e) { if (![413, 429, 507].includes(e.status)) throw e; return confirmCard([], card, note.value.trim(), `${e.message}。请手动填写。`, false); }
     if (b.recognizer) {
-      next.textContent = '正在读截图，大约要半分钟……';
+      next.textContent = '正在读截图，大约要十几秒……';
       try { card = (await api.recognize(slug, photoIds, note.value.trim())).card; } catch (e) { msg = e.message; }
-    } else msg = '识别服务未配置，请手动填写';
+    } else msg = '现在不能自动识别，请手动填写';
     confirmCard(photoIds, card, note.value.trim(), msg, !msg);
   }, next) }, '下一步');
   mount(app,

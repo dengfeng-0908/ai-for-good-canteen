@@ -6,6 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const D = require('./lib/domain');
 const vision = require('./lib/vision');
+const G = require('./lib/guard');
 const { open } = require('./lib/db');
 
 const PORT = +(process.env.PORT || 3110);
@@ -30,30 +31,23 @@ if (!db.get('SELECT id FROM canteens LIMIT 1')) {
 // ---------- 小工具 ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png' };
 function send(res, status, body, headers = {}) {
-  res.writeHead(status, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers });
+  res.writeHead(status, { 'Cache-Control': 'no-store', ...headers });
   res.end(body);
 }
 function json(res, status, obj) { send(res, status, JSON.stringify(obj), { 'Content-Type': 'application/json; charset=utf-8' }); }
-function readBody(req, limit = 6 * 1024 * 1024) {
+// 请求体上限：一张照片的 base64（大约原图的 4/3）再留点余量
+function readBody(req, limit = Math.ceil(G.limits().photoMaxKb * 1024 * 4 / 3) + 64 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > limit) { reject(httpErr(413, '内容太大')); req.destroy(); } else chunks.push(c); });
+    // 超了就不再收，剩下的读掉丢弃，好把 413 回给对方
+    const onData = c => { size += c.length; if (size > limit) { req.off('data', onData); req.resume(); reject(httpErr(413, '内容太大')); } else chunks.push(c); };
+    req.on('data', onData);
     req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(httpErr(400, '请求格式不对')); } });
     req.on('error', reject);
   });
 }
 function cookies(req) { return Object.fromEntries((req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(x => x[0])); }
-function clientIp(req) {
-  const xff = req.headers['x-forwarded-for'];
-  return (xff ? String(xff).split(',')[0] : req.socket.remoteAddress || '').trim();
-}
-const buckets = new Map();
-function rateLimit(req, kind, max) {
-  const k = `${kind}:${clientIp(req)}`; const now = Date.now();
-  const b = (buckets.get(k) || []).filter(t => now - t < 3600e3);
-  if (b.length >= max) throw httpErr(429, '操作太频繁，请稍后再试');
-  b.push(now); buckets.set(k, b);
-}
+function rateLimit(req, kind, max) { G.hourly(`${kind}:${G.clientIp(req)}`, max, '操作太频繁，请稍后再试'); }
 const str = (v, max = 200) => (v == null ? null : String(v).trim().slice(0, max) || null);
 const num = v => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
 
@@ -78,14 +72,19 @@ function batchBySlug(slug) {
 function pkgById(id) { const p = db.get('SELECT * FROM packages WHERE id = ?', +id); if (!p) throw httpErr(404, '没有这个包裹'); return p; }
 
 // ---------- 照片 ----------
-function savePhoto(dataUrl, meta) {
-  const m = /^data:image\/jpeg;base64,(.+)$/.exec(String(dataUrl || ''));
+// 上传：只收真的 JPEG（看文件头），单张有上限，同一 IP 每小时有上限，数据目录满了就不收
+function savePhoto(req, dataUrl, meta, staff) {
+  const L = G.limits();
+  const m = /^data:image\/[\w.+-]+;base64,(.+)$/.exec(String(dataUrl || ''));
   if (!m) throw httpErr(400, '照片要先在手机上压缩成 JPEG');
   const buf = Buffer.from(m[1], 'base64');
-  if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8) throw httpErr(400, '不是 JPEG 照片');
-  if (buf.length > 3 * 1024 * 1024) throw httpErr(413, '照片太大，请压缩后再传');
+  if (!G.isJpeg(buf)) throw httpErr(400, '不是 JPEG 照片');
+  if (buf.length > L.photoMaxKb * 1024) throw httpErr(413, '照片太大，请压缩后再传');
+  if (G.dataUsed(DATA_DIR) + buf.length > L.dataMaxMb * 1024 * 1024) throw httpErr(507, '存储空间满了，暂时不能传照片，请联系中心');
+  G.hourly(`upload:${staff ? 's' : 'p'}:${G.clientIp(req)}`, staff ? L.uploadStaffPerHour : L.uploadPerIpHour, '传的照片太多了，请过一会儿再传');
   const file = rid(12) + '.jpg';
   fs.writeFileSync(path.join(DATA_DIR, 'photos', file), buf);
+  G.addUsed(buf.length);
   const r = db.run('INSERT INTO photos (kind, file, batch_id, package_id, registration_id, uploader_role, uploader_id, uploaded_at) VALUES (?,?,?,?,?,?,?,?)',
     meta.kind, file, meta.batch_id ?? null, meta.package_id ?? null, meta.registration_id ?? null, meta.role, meta.uid ?? null, db.now());
   return Number(r.lastInsertRowid);
@@ -109,16 +108,48 @@ function canSeePhoto(req, ph) {
   return false;
 }
 
+// ---------- 识别额度 ----------
+// 今天（北京时间）用了多少：次数、积分。中心和志愿者算 staff
+const today = () => D.fmtDay(new Date());
+function usageToday() {
+  const r = db.get(`SELECT COUNT(*) n, SUM(staff = 0) pub, COALESCE(SUM(credits), 0) credits, SUM(ok) ok FROM vision_usage WHERE day = ?`, today());
+  return { count: r.n, public: r.pub || 0, ok: r.ok || 0, credits: Math.round(r.credits * 100) / 100 };
+}
+function recognizerOn(staff) {
+  if (!vision.configured()) return false;
+  const L = G.limits(); const u = usageToday();
+  return u.count < L.recogPerDay && (staff || u.public < L.recogPublicPerDay);
+}
+const DAY_LIMIT = '今天的识别次数用完了，请手动填写';
+function recogGate(req, staff, n) {
+  if (!vision.configured()) throw httpErr(503, vision.NOT_CONFIGURED);
+  const L = G.limits(); const u = usageToday();
+  if (u.count + n > L.recogPerDay || (!staff && u.public + n > L.recogPublicPerDay)) throw httpErr(429, DAY_LIMIT);
+  for (let i = 0; i < n; i++) G.hourly(`recog:${staff ? 's' : 'p'}:${G.clientIp(req)}`, staff ? L.recogStaffPerHour : L.recogPerIpHour, '识别次数太多了，请手动填写，或过一会儿再试');
+}
+// 调一次模型，不管成败都记一行（失败时已知的积分也记上）
+async function recognize(staff, kind, args) {
+  try {
+    const r = await vision.call(kind, args);
+    db.run('INSERT INTO vision_usage (at, day, staff, kind, ok, ms, credits) VALUES (?,?,?,?,1,?,?)', db.now(), today(), staff ? 1 : 0, kind, r.ms, r.credits);
+    return r;
+  } catch (e) {
+    db.run('INSERT INTO vision_usage (at, day, staff, kind, ok, ms, credits) VALUES (?,?,?,?,0,?,?)', db.now(), today(), staff ? 1 : 0, kind, e.ms ?? null, e.credits ?? null);
+    throw e;
+  }
+}
+
 // ---------- 包裹 ----------
 // 同一单只记一个包裹：完整运单号相同，或一边只有尾号、尾号相同
 // 只凭尾号认的，快递公司也要一样（两边都写了的话）
+function sameWaybill(p, w, courier) {
+  const sameCourier = !courier || !p.courier || p.courier.slice(0, 2) === courier.slice(0, 2);
+  return (!D.isTailOnly(w) && !D.isTailOnly(p.waybill) && p.waybill === w) ||
+    ((D.isTailOnly(w) || D.isTailOnly(p.waybill)) && D.tail4(p.waybill) === D.tail4(w) && sameCourier);
+}
 function findSame(canteenId, w, code, place, courier) {
   if (w) {
-    const t = D.tail4(w);
-    const cands = db.all('SELECT * FROM packages WHERE canteen_id = ? AND waybill IS NOT NULL', canteenId);
-    const sameCourier = p => !courier || !p.courier || p.courier.slice(0, 2) === courier.slice(0, 2);
-    const hit = cands.find(p => (!D.isTailOnly(w) && !D.isTailOnly(p.waybill) && p.waybill === w) ||
-      ((D.isTailOnly(w) || D.isTailOnly(p.waybill)) && D.tail4(p.waybill) === t && sameCourier(p)));
+    const hit = db.all('SELECT * FROM packages WHERE canteen_id = ? AND waybill IS NOT NULL', canteenId).find(p => sameWaybill(p, w, courier));
     if (hit) return hit;
   }
   if (code && place) return db.get('SELECT * FROM packages WHERE canteen_id = ? AND pickup_code = ? AND pickup_place = ?', canteenId, code, place);
@@ -167,7 +198,7 @@ function staffPackage(p, withPhone) {
   const days = D.daysSince(p.arrival_at || p.waiting_at);
   const reg = p.registration_id ? db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id) : null;
   const o = {
-    id: p.id, batch_id: p.batch_id, batch_candidate: !!p.batch_candidate, courier: p.courier, waybill: p.waybill, tail: D.tail4(p.waybill),
+    id: p.id, batch_id: p.batch_id, batch_candidate: !!p.batch_candidate, pledge_id: p.pledge_id, courier: p.courier, waybill: p.waybill, tail: D.tail4(p.waybill),
     tailOnly: D.isTailOnly(p.waybill),
     pickup_code: p.status === '待取' ? p.pickup_code : null, pickup_place: p.pickup_place, arrival_text: p.arrival_text,
     arrival_date: D.fmtDate(p.arrival_at), arrival_source: p.arrival_source, days: p.status === '待取' ? days : null,
@@ -252,32 +283,36 @@ on('GET', '/api/pub/batch/:slug', (req, { slug }) => {
     demand: s.lines.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, pledged: l.pledged, arrived: l.arrived, otherUnits: l.otherUnits.map(o => ({ qty: o.qty, unit: o.unit, spec: o.spec, item: o.item })) })),
     packages: pk.filter(p => !p.flag_unclaimed).map(p => D.publicPackage(db, p)),
     unclaimed: pk.filter(p => p.flag_unclaimed).map(p => D.publicPackage(db, p)),
-    recognizer: vision.configured(),
+    recognizer: recognizerOn(!!centerActor(req)),
   };
 });
 on('POST', '/api/pub/batch/:slug/photo', async (req, { slug }, body) => {
-  const b = batchBySlug(slug); rateLimit(req, 'photo', 60);
-  return { photoId: savePhoto(body.image, { kind: 'screenshot', batch_id: b.id, role: centerActor(req) ? '中心' : '捐赠人' }) };
+  const b = batchBySlug(slug); const center = !!centerActor(req);
+  return { photoId: savePhoto(req, body.image, { kind: 'screenshot', batch_id: b.id, role: center ? '中心' : '捐赠人' }, center) };
 });
 on('POST', '/api/pub/batch/:slug/recognize', async (req, { slug }, body) => {
   const b = batchBySlug(slug);
   const ids = (body.photoIds || []).slice(0, 4).map(Number);
   for (const id of ids) { const ph = db.get('SELECT batch_id, registration_id FROM photos WHERE id = ?', id); if (!ph || ph.batch_id !== b.id || ph.registration_id) throw httpErr(403, '照片不对'); }
-  rateLimit(req, 'recognize', 30);
-  return recognizeMany('shot', ids, str(body.text, 300));
+  const staff = !!centerActor(req);
+  recogGate(req, staff, Math.max(1, ids.length));
+  return recognizeMany(staff, 'shot', ids, str(body.text, 300));
 });
-async function recognizeMany(kind, ids, text) {
-  if (!vision.configured()) throw httpErr(503, vision.NOT_CONFIGURED);
-  const merged = { packages: [], items: [], uncertain: [], unreadable: [] }; let ms = 0; let model;
-  for (const [n, id] of (ids.length ? ids : [null]).entries()) {
-    const r = await vision.call(kind, { imagePath: id ? photoPath(id) : null, text: n === 0 ? text : null });
+// 几张图同时读，按顺序拼成一张卡片；有一张没读成就整体提示手动填写
+async function recognizeMany(staff, kind, ids, text) {
+  const merged = { packages: [], items: [], uncertain: [], unreadable: [] }; let ms = 0; let model; let credits = 0;
+  const list = ids.length ? ids : [null];
+  const results = await Promise.allSettled(list.map((id, n) => recognize(staff, kind, { imagePath: id ? photoPath(id) : null, text: n === 0 ? text : null })));
+  const bad = results.find(x => x.status === 'rejected');
+  if (bad) throw bad.reason.status ? bad.reason : httpErr(502, vision.FAILED);
+  for (const { value: r } of results) {
     const po = merged.packages.length, io = merged.items.length;
     merged.packages.push(...r.result.packages);
     merged.items.push(...r.result.items.map(i => ({ ...i, pkg: i.pkg == null ? null : i.pkg + po })));
     merged.uncertain.push(...r.result.uncertain.map(u => u.replace(/^(packages|items)\.(\d+)/, (_, g, i) => `${g}.${+i + (g === 'packages' ? po : io)}`)));
-    merged.unreadable.push(...r.result.unreadable); ms += r.ms; model = r.model;
+    merged.unreadable.push(...r.result.unreadable); ms = Math.max(ms, r.ms); model = r.model; credits += r.credits || 0;
   }
-  return { card: merged, model, ms };
+  return { card: merged, model, ms, credits: Math.round(credits * 100) / 100 };
 }
 on('POST', '/api/pub/batch/:slug/register', (req, { slug }, body) => {
   const b = batchBySlug(slug);
@@ -353,7 +388,7 @@ on('GET', '/api/vol/me', req => {
   const cn = db.get('SELECT name, village FROM canteens WHERE id = ?', v.canteen_id);
   const c = n => db.get(`SELECT COUNT(*) n FROM packages WHERE canteen_id = ? AND ${n}`, v.canteen_id).n;
   return {
-    name: v.name, canteen: cn.name, recognizer: vision.configured(),
+    name: v.name, canteen: cn.name, recognizer: recognizerOn(true),
     toPick: c(`status = '待取'`), toCount: c(`status = '已取'`),
   };
 });
@@ -383,14 +418,14 @@ on('POST', '/api/vol/photo', (req, params, body) => {
   if (!kind) throw httpErr(400, '照片种类不对');
   let pkgId = null;
   if (body.packageId) { const p = pkgById(body.packageId); if (p.canteen_id !== v.canteen_id) throw httpErr(403, '不是这家食堂的包裹'); pkgId = p.id; }
-  return { photoId: savePhoto(body.image, { kind, package_id: pkgId, role: '志愿者', uid: v.id }) };
+  return { photoId: savePhoto(req, body.image, { kind, package_id: pkgId, role: '志愿者', uid: v.id }, true) };
 });
 on('POST', '/api/vol/recognize', async (req, params, body) => {
   const v = needVolunteer(req);
   const ph = db.get('SELECT * FROM photos WHERE id = ?', +body.photoId);
   if (!ph || ph.uploader_role !== '志愿者' || ph.uploader_id !== v.id) throw httpErr(403, '照片不对');
-  rateLimit(req, 'recognize', 60);
-  return recognizeMany(ph.kind === 'label' ? 'label' : 'shot', [ph.id], null);
+  recogGate(req, true, 1);
+  return recognizeMany(true, ph.kind === 'label' ? 'label' : 'shot', [ph.id], null);
 });
 // 取件短信进来的包裹：对上登记就并进去，对不上记成「待认领」
 on('POST', '/api/vol/sms', (req, params, body) => {
@@ -511,16 +546,25 @@ on('POST', '/api/vol/trip/confirm', (req, params, body) => {
 
 // 中心
 on('POST', '/api/center/login', (req, params, body) => {
-  rateLimit(req, 'login', 20);
+  const ip = G.clientIp(req);
+  G.loginCheck(ip);
   const a = Buffer.from(String(body.password || '')); const b = Buffer.from(CENTER_PASSWORD);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw httpErr(401, '密码不对');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    if (G.loginFailed(ip)) throw httpErr(429, `密码输错太多次，请 ${G.limits().loginLockMin} 分钟后再试`);
+    throw httpErr(401, '密码不对');
+  }
+  G.loginOk(ip);
   const t = rid(24);
   db.run('INSERT INTO sessions (token, created_at) VALUES (?,?)', t, db.now());
   db.audit({ role: '中心', name: '中心' }, 'session', null, 'login', null, null);
   return { ok: true, _cookie: `cs=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${BASE_URL.startsWith('https:') ? '; Secure' : ''}` };
 });
 on('POST', '/api/center/logout', req => { const t = cookies(req).cs; if (t) db.run('DELETE FROM sessions WHERE token = ?', t); return { ok: true, _cookie: 'cs=; Path=/; Max-Age=0' }; });
-on('GET', '/api/center/me', req => ({ ok: !!centerActor(req), recognizer: vision.configured(), model: vision.model(), baseUrl: BASE_URL }));
+on('GET', '/api/center/me', req => {
+  const ok = !!centerActor(req);
+  if (!ok) return { ok };
+  return { ok, recognizer: recognizerOn(true), recognizerNote: !vision.configured() ? '识别服务未配置：截图和群聊文字需要手动填写。' : !recognizerOn(true) ? '今天的识别次数用完了：截图和群聊文字需要手动填写，明天恢复。' : null, model: vision.model(), baseUrl: BASE_URL };
+});
 on('GET', '/api/center/canteens', req => {
   needCenter(req);
   return db.all('SELECT * FROM canteens').map(c => ({
@@ -563,7 +607,14 @@ on('GET', '/api/center/overview', req => {
     };
   });
   const unassigned = db.all('SELECT COUNT(*) n FROM packages WHERE batch_id IS NULL')[0].n;
-  return { batches: rows, unassignedPackages: unassigned, lists: { noPickup: L.noPickup.length, unclaimed: L.unclaimed.length, mismatch: L.mismatch.length }, recognizer: vision.configured() };
+  const lim = G.limits();
+  return {
+    batches: rows, unassignedPackages: unassigned, lists: { noPickup: L.noPickup.length, unclaimed: L.unclaimed.length, mismatch: L.mismatch.length }, recognizer: recognizerOn(true),
+    usage: {
+      configured: vision.configured(), model: vision.model(), today: usageToday(), perDay: lim.recogPerDay, publicPerDay: lim.recogPublicPerDay,
+      diskMb: Math.round(G.dataUsed(DATA_DIR) / 1048576 * 10) / 10, diskMaxMb: lim.dataMaxMb,
+    },
+  };
 });
 on('POST', '/api/center/batches', (req, params, body) => {
   const a = needCenter(req);
@@ -635,10 +686,13 @@ on('POST', '/api/center/batch/:id/import/preview', async (req, { id }, body) => 
     };
   }
   // 群里的文字
-  if (!vision.configured()) return { kind: 'chat', error: vision.NOT_CONFIGURED, rows: [] };
-  const r = await vision.call('pledge', { text });
+  let r;
+  try { recogGate(req, true, 1); r = await recognize(true, 'pledge', { text }); } catch (e) {
+    if (!e.status) throw e;
+    return { kind: 'chat', error: e.message, rows: [] };
+  }
   return {
-    kind: 'chat', model: r.model, ms: r.ms,
+    kind: 'chat', model: r.model, ms: r.ms, credits: r.credits,
     rows: r.result.pledges.map((p, i) => {
       const unc = r.result.uncertain.filter(u => u.startsWith(`pledges.${i}.`)).map(u => u.split('.')[2]);
       const q = D.parseQty(p.qty);
@@ -718,11 +772,86 @@ on('GET', '/api/center/pkg/:id', (req, { id }) => {
     verification: ver ? { ...ver, at: D.fmtTime(ver.at), public_photos: J(ver.public_photos) } : null,
     photos: photosOf(p.id, true),
     candidates: pledgeCandidates(p),
+    // 认领、核对时可选的认捐：这家食堂各批的都列出来，本批的排前面
+    pledgeOptions: db.all(`SELECT pl.*, b.code FROM pledges pl JOIN batches b ON b.id = pl.batch_id WHERE b.canteen_id = ? AND pl.deleted = 0 ORDER BY (pl.batch_id = ?) DESC, pl.batch_id DESC, pl.id`, p.canteen_id, p.batch_id ?? -1)
+      .map(x => ({ id: x.id, code: x.code, donor: x.donor_name, item: x.item, qty: x.qty, unit: x.unit, spec: x.spec, qty_raw: x.qty_raw })),
+    editable: { fields: PKG_EDITABLE, pickupCode: ['在路上', '待取'].includes(p.status), items: !c },
     registrations: regs.map(r => ({ id: r.id, name: D.displayName(r), at: D.fmtTime(r.created_at) })),
     batches: db.all('SELECT id, code FROM batches WHERE canteen_id = ?', cn.id),
     audit: db.all(`SELECT * FROM audit WHERE (entity = 'package' OR entity = 'count') AND entity_id = ? ORDER BY id`, p.id).map(x => ({ ...x, at: D.fmtTime(x.at) })),
     receipt: D.receiptText(db, p, BASE_URL),
   };
+});
+// 中心改已登记包裹的字段：每改一个字段记一条操作记录（改前、改后）。状态不在这里改
+const PKG_EDITABLE = { courier: 30, waybill: 40, pickup_code: 30, pickup_place: 60, arrival_text: 60, dest: 60, piece: 10 };
+on('POST', '/api/center/pkg/:id/edit', (req, { id }, body) => {
+  const a = needCenter(req); const p = pkgById(id);
+  const f = body.fields || {};
+  const changes = [];
+  for (const [k, max] of Object.entries(PKG_EDITABLE)) {
+    if (!(k in f)) continue;
+    const v = str(f[k], max);
+    if ((p[k] ?? null) === v) continue;
+    if (k === 'pickup_code' && !['在路上', '待取'].includes(p.status)) throw httpErr(409, '包裹已经取走了，不能再改取件码');
+    changes.push([k, v]);
+  }
+  let items = null;
+  if (Array.isArray(body.items)) {
+    items = body.items.slice(0, 20).map(i => ({ name: str(i.name, 40), qty: str(i.qty, 10), unit: str(i.unit, 10), spec: str(i.spec, 30) })).filter(i => i.name);
+    if (JSON.stringify(items) === p.items) items = null;
+    else if (db.get('SELECT id FROM counts WHERE package_id = ?', p.id)) throw httpErr(409, '已经清点过了，登记的物品不能再改');
+  }
+  if (!changes.length && !items) return { ok: true, changed: 0 };
+  const wb = changes.find(c => c[0] === 'waybill');
+  if (wb && wb[1]) {
+    const courier = (changes.find(c => c[0] === 'courier') || [])[1] ?? p.courier;
+    const dup = db.all('SELECT * FROM packages WHERE canteen_id = ? AND id <> ? AND waybill IS NOT NULL', p.canteen_id, p.id).find(o => sameWaybill(o, wb[1], courier));
+    if (dup) throw httpErr(409, `这个运单号和另一个包裹（尾号 ${D.tail4(dup.waybill)}，${dup.status}）对上了，可能是同一个包裹，请先核对`);
+  }
+  return db.tx(() => {
+    for (const [k, v] of changes) {
+      db.run(`UPDATE packages SET ${k} = ? WHERE id = ?`, v, p.id);
+      db.audit(a, 'package', p.id, k, p[k], v, '中心改');
+      p[k] = v;
+      if (k === 'arrival_text') {
+        const at = D.parseArrival(v, new Date(p.created_at));
+        db.run('UPDATE packages SET arrival_at = ?, arrival_source = ? WHERE id = ?', at, v ? '中心改' : null, p.id);
+        db.audit(a, 'package', p.id, 'arrival_at', p.arrival_at, at, '中心改');
+        p.arrival_at = at;
+      }
+    }
+    if (items) { db.run('UPDATE packages SET items = ? WHERE id = ?', JSON.stringify(items), p.id); db.audit(a, 'package', p.id, 'items', p.items, JSON.stringify(items), '中心改'); }
+    if (p.status === '在路上' && (p.pickup_code || p.arrival_at || p.pickup_place)) D.advance(db, a, p, '待取');
+    return { ok: true, changed: changes.length + (items ? 1 : 0) };
+  });
+});
+// 认领：还没清点的「待认领」包裹也能先关联到一条认捐上
+on('POST', '/api/center/pkg/:id/claim', (req, { id }, body) => {
+  const a = needCenter(req); const p = pkgById(id);
+  if (!p.flag_unclaimed) throw httpErr(409, '这个包裹不在「待认领」里');
+  const pl = db.get('SELECT * FROM pledges WHERE id = ? AND deleted = 0', +body.pledgeId);
+  if (!pl) throw httpErr(400, '请选一条认捐');
+  const b = db.get('SELECT * FROM batches WHERE id = ?', pl.batch_id);
+  if (b.canteen_id !== p.canteen_id) throw httpErr(400, '这条认捐不是这家食堂的');
+  return db.tx(() => {
+    if (p.batch_id !== b.id || p.batch_candidate) { db.run('UPDATE packages SET batch_id = ?, batch_candidate = 0 WHERE id = ?', b.id, p.id); db.audit(a, 'package', p.id, 'batch_id', p.batch_id, b.id, '中心认领'); }
+    db.run('UPDATE packages SET pledge_id = ? WHERE id = ?', pl.id, p.id);
+    db.audit(a, 'package', p.id, 'pledge_id', p.pledge_id, pl.id, '中心认领');
+    D.setFlag(db, a, p, '待认领', false);
+    return { ok: true };
+  });
+});
+// 清除「有问题」：要写一句原因，进操作记录
+on('POST', '/api/center/pkg/:id/clear-problem', (req, { id }, body) => {
+  const a = needCenter(req); const p = pkgById(id);
+  if (!p.flag_problem) throw httpErr(409, '这个包裹没有「有问题」标记');
+  const reason = str(body.reason, 200);
+  if (!reason) throw httpErr(400, '请写一句为什么清除');
+  db.tx(() => {
+    D.setFlag(db, a, p, '有问题', false);
+    db.audit(a, 'package', p.id, '清除「有问题」的原因', p.problem_note, reason);
+  });
+  return { ok: true };
 });
 // 核对：一次确认归属、清点结果和公开哪些照片
 on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
@@ -731,7 +860,7 @@ on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
   if (p.status !== '已清点') throw httpErr(409, `这个包裹现在是「${p.status}」，清点完、食堂确认后才能核对`);
   const batchId = num(body.batchId) ?? p.batch_id;
   if (!batchId || !db.get('SELECT id FROM batches WHERE id = ? AND canteen_id = ?', batchId, p.canteen_id)) throw httpErr(400, '请定这个包裹属于哪一批');
-  const regId = num(body.registrationId); const pledgeId = num(body.pledgeId);
+  const regId = num(body.registrationId); const pledgeId = body.pledgeId === undefined ? p.pledge_id : num(body.pledgeId);
   if (p.flag_unclaimed && !regId && !pledgeId) throw httpErr(400, '待认领的包裹要先定归属（登记或认捐）才能核对');
   const allowed = new Set(db.all(`SELECT id FROM photos WHERE package_id = ? AND kind IN ('goods','usage')`, p.id).map(x => x.id));
   const pub = (body.publicPhotoIds || []).map(Number).filter(x => allowed.has(x));
@@ -783,9 +912,10 @@ function page(urlPath) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  const p = decodeURIComponent(url.pathname);
+  for (const [k, v] of Object.entries(G.SECURITY_HEADERS)) res.setHeader(k, v);
   try {
+    const url = new URL(req.url, 'http://x');
+    const p = decodeURIComponent(url.pathname);
     if (p.startsWith('/api/')) {
       const r = routes.find(r => r.method === req.method && r.re.test(p));
       if (!r) throw httpErr(404, '没有这个接口');
@@ -808,6 +938,7 @@ const server = http.createServer(async (req, res) => {
       return serveFile(res, f);
     }
     if (p === '/healthz') return json(res, 200, { ok: true });
+    if (p === '/robots.txt') return send(res, 200, G.ROBOTS, { 'Content-Type': 'text/plain; charset=utf-8' });
     if (p === '/favicon.ico') return send(res, 204, '');
     const pg = page(p);
     if (pg) return serveFile(res, path.join(PUB, pg));
@@ -817,5 +948,5 @@ const server = http.createServer(async (req, res) => {
     json(res, e.status || 500, { error: e.status ? e.message : '服务器出错了' });
   }
 });
-server.listen(PORT, HOST, () => console.log(`canteen-demo listening on http://${HOST}:${PORT}  data=${DATA_DIR}  recognizer=${vision.configured() ? vision.model() : 'off'}`));
+server.listen(PORT, HOST, () => console.log(`canteen-demo listening on http://${HOST}:${PORT}  data=${DATA_DIR}  recognizer=${vision.configured() ? 'WorkBuddy ' + vision.model() : 'off'}  limits=${JSON.stringify(G.limits())}`));
 module.exports = server;

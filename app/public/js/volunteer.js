@@ -76,8 +76,8 @@ async function smsMask(file) {
   const go = h('button', { class: 'bigbtn', onclick: () => guard(async () => {
     const { photoId } = await api.uploadPhoto('sms', ed.dataUrl());
     let card = { packages: [{}], uncertain: [] }; let msg = null;
-    if (me.recognizer) { go.textContent = '正在读，大约半分钟……'; try { card = (await api.recognize(photoId)).card; } catch (e) { msg = e.message; } }
-    else msg = '识别服务未配置，请手动填写';
+    if (me.recognizer) { go.textContent = '正在读，大约要十几秒……'; try { card = (await api.recognize(photoId)).card; } catch (e) { msg = e.message; } }
+    else msg = '现在不能自动识别，请手动填写';
     smsCard(photoId, card, msg);
   }, go) }, '下一步');
   show(h('h1', {}, '看一眼'), h('p', { class: 'small' }, '有名字、电话的地方用手指涂黑。'), ed.canvas,
@@ -102,7 +102,7 @@ async function extra() {
       const { photoId } = await api.uploadPhoto('label', dataUrl);
       let card = { packages: [{}], uncertain: [] }; let msg = null;
       if (me.recognizer) { toast('正在读面单……'); try { card = (await api.recognize(photoId)).card; } catch (e) { msg = e.message; } }
-      else msg = '识别服务未配置，请手动填写';
+      else msg = '现在不能自动识别，请手动填写';
       const ed = cardEditor(card, { pkgFields: [['courier', '快递公司'], ['waybill', '运单号'], ['pickup_place', '在哪个驿站']], withItems: false, big: true });
       show(h('h1', {}, '对一下'), msg ? h('div', { class: 'sample-note' }, msg) : null, ed.el,
         h('button', { class: 'bigbtn', onclick: e => guard(async () => {
@@ -149,7 +149,7 @@ async function countLabel(p, reasons) {
       };
       const res = h('div'); inp.addEventListener('input', check);
       mount(info, h('img', { src: photoUrl(`/photo/${r.photoId}`), style: 'max-width:100%;max-height:240px' }),
-        h('label', { class: 'field' }, h('span', {}, me.recognizer ? '读出的运单号（可以改）' : '识别服务未配置，请手动填写运单号'), inp), res);
+        h('label', { class: 'field' }, h('span', {}, me.recognizer ? '读出的运单号（可以改）' : '现在不能自动识别，请手动填写运单号'), inp), res);
       check();
     })), true) }, '拍面单'),
     info,

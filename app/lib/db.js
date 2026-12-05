@@ -72,6 +72,11 @@ CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, role TEXT NOT NULL, actor_id INTEGER, actor_name TEXT,
   entity TEXT NOT NULL, entity_id INTEGER, field TEXT, before TEXT, after TEXT, how TEXT NOT NULL
 );
+-- 每次调看图模型记一行：按天数次数、加积分，到了上限关掉识别。不记 IP
+CREATE TABLE IF NOT EXISTS vision_usage (
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, day TEXT NOT NULL, staff INTEGER NOT NULL, kind TEXT NOT NULL,
+  ok INTEGER NOT NULL, ms INTEGER, credits REAL
+);
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, '操作记录不能改'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, '操作记录不能删'); END;
 `;

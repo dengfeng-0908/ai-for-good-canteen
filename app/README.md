@@ -7,7 +7,7 @@
 - **Node 22，零依赖**：`node:http` 起服务，`node:sqlite`（Node 22.13 起自带）存数据，不用 `npm install`。VPS 只有 892MB 内存，常驻约 50–90MB。
 - **前端是静态页面，不用构建**：原生 ES module，能在微信内置浏览器里打开。所有读写只经 `public/js/api.js` 一个模块，以后搬到 WorkBuddy（静态页 + 云数据库）只改这个文件。
 - **照片**：手机上先压成 JPEG、长边不超过 1600px 再上传，服务器只存压缩后的，放在 `data/photos/`。
-- **看图模型**：服务器这一侧调智谱，见下文。
+- **看图模型**：服务器这一侧调 WorkBuddy 的模型网关（积分记在 WorkBuddy 上），见下文。
 
 ## 目录
 
@@ -16,7 +16,8 @@
 | `server.js` | 服务端：路由、身份（中心密码 / 志愿者令牌 / 捐赠人不登录）、所有接口、静态文件、照片权限 |
 | `lib/db.js` | SQLite 表结构；手机号、尾号加密存（AES-256-GCM）；操作记录只能加（触发器拦住改和删） |
 | `lib/domain.js` | 业务规则：状态只往前走、到站时间换算、接龙表解析、进度汇总、公开页字段白名单、回执和草稿 |
-| `lib/vision.js` | 智谱看图接口、提示词、把模型输出排成卡片并标出拿不准的字段 |
+| `lib/vision.js` | WorkBuddy 看图接口、提示词、把模型输出排成卡片并标出拿不准的字段 |
+| `lib/guard.js` | 公网保护：取客户端 IP、计次限流、中心登录锁定、按文件头认图片、数据目录占用、安全响应头 |
 | `public/donor.html` + `js/donor.js` | 捐赠人：批次进度页 + 登记 + 尾号找回 |
 | `public/volunteer.html` + `js/volunteer.js` | 志愿者：取件（大字取件码）、传取件短信、在食堂清点、食堂确认。正文 20px，一屏一件事 |
 | `public/center.html` + `js/center.js` | 中心：总览、发布、导入接龙、三张清单、核对、草稿箱、志愿者链接 |
@@ -24,6 +25,7 @@
 | `public/js/ui.js` | 页面小工具：照片压缩、手指涂抹遮挡、可原位改的识别卡片 |
 | `public/demo/` | 演示用的示意在线表（照 s13）和群聊文字（照 s14） |
 | `smoke.js` | 冒烟测试 |
+| `vision-eval.js` | 看图评测：拿 `samples/` 的示意图对照 `truth.json` 逐字段比对（会真的扣积分） |
 | `deploy/canteen-demo.service` | systemd 服务单元 |
 
 ## 启动、重启
@@ -43,8 +45,12 @@ journalctl -u canteen-demo -n 50
 | `CENTER_PASSWORD` | 中心密码（已随机生成，看这个文件） |
 | `DATA_SECRET` | 加密手机号、尾号用的密钥，**生成后别改**，改了旧数据解不开 |
 | `PUBLIC_BASE_URL` | 对外域名，写进批次链接、志愿者链接和草稿里。接好域名后改成 `https://…` 再重启 |
-| `ZHIPU_API_KEY` | 智谱密钥，空着时识别不可用 |
-| `ZHIPU_MODEL` | 默认 `glm-5.3-flash` |
+| `WB_ENDPOINT` | WorkBuddy 应用地址（`https://….app.workbuddy.host`），空着时识别不可用 |
+| `WB_PUBLISHABLE_KEY` | WorkBuddy 的 publishable key（`wbpk_…`），空着时识别不可用 |
+| `WB_MODEL` | 默认 `glm-5.3-flash`。别用 `auto`：实测读一张图 90 秒、1.1 积分 |
+| `VISION_TIMEOUT_MS` | 一次识别最多等多久，默认 `30000`（30 秒），超时提示「识别没成功，请手动填写」 |
+
+公网保护的几项限额也在这个文件里改，见下文「公网保护」。
 
 ## 三个入口
 
@@ -52,13 +58,48 @@ journalctl -u canteen-demo -n 50
 - **志愿者**：中心在「志愿者」页填称呼和手机号，点「生成专属链接」，得到 `<域名>/v/<随机令牌>`。换人时再生成一次，这家食堂的旧链接作废。
 - **捐赠人**：中心发布一批后，批次页上有 `<域名>/b/<批次随机码>`，既是进度页也是登记入口。
 
-## 看图模型（智谱）
+## 看图模型（WorkBuddy）
 
-- 模型：`glm-5.3-flash`（官方文档：<https://docs.bigmodel.cn/cn/guide/models/vlm/glm-5.3-flash>，输入支持图片；定价页标「限时免费」：<https://docs.bigmodel.cn/cn/guide/start/pricing>）。
-- 接口：对话补全 `POST https://open.bigmodel.cn/api/paas/v4/chat/completions`，Bearer 鉴权（<https://docs.bigmodel.cn/api-reference/模型-api/对话补全>）。图片按文档用 `messages[].content[]` 里的 `image_url`（Base64 Data URL）传；`response_format: json_object`；这个模型不能关思考，`reasoning_effort` 设成 `low` 求快。
+- 接口：`POST {WB_ENDPOINT}/.cloud/llm/chat/completions`，请求头 `x-wb-webapp-access-key: {WB_PUBLISHABLE_KEY}`，OpenAI 兼容的对话补全格式，**只支持流式（SSE）返回**；最后一块里的 `usage.credit` 是这次扣的积分。模型目录：`GET {WB_ENDPOINT}/.cloud/llm/models`（带积分倍率）。
+- 不装 `@tencent-ai/workbuddy-cloud-sdk`，直接用 Node 自带的 `fetch` 发请求、自己读 SSE：接口只有一个，几十行就够；SDK 现在是 dev 版（0.1.4-dev），跟着它升级反而多一份风险；服务保持零依赖、不用 `npm install`。
+- 模型 `glm-5.3-flash`，`reasoning_effort: low`（这个模型不能关思考）。图片按 `messages[].content[]` 里的 `image_url`（Base64 Data URL）传。模型输出只取第一个 `{` 到最后一个 `}` 当 JSON 读。
 - 发给模型的只有页面上遮过、压缩过、存下来的那张图。demo 只用 `samples/` 里的示意图。
-- 没配密钥时：识别按钮提示「识别服务未配置，请手动填写」，卡片是空的，手动填写照样能走完。群里的接龙文字也一样，改成中心手动加行。
-- 模型输出的字段名照 `samples/truth.json`，方便以后拿它做回归评测；程序里没有用 `truth.json`。
+- 读不成（连不上、出错、超过 `VISION_TIMEOUT_MS`、输出读不懂）：提示「识别没成功，请手动填写」，卡片是空的，手动填写照样能走完。没配置、今天的次数用完了，也一样改成手动填写。
+- 捐赠人一次传几张截图时，几张同时读，拼成一张卡片。
+- 每次调用（成没成都算）记进 `vision_usage` 表：哪天、谁（捐赠人 / 中心和志愿者）、用时、积分。不记 IP。中心总览上显示今天用了几次、扣了多少积分。
+- 模型输出的字段名照 `samples/truth.json`，方便拿它做回归评测；服务本身不读 `truth.json`。
+
+### 看图评测
+
+```bash
+cd app && set -a && . ~/.config/canteen-demo/env && set +a && npm run eval            # 默认 s05 s06 s07 s08 s14 s13
+node --disable-warning=ExperimentalWarning vision-eval.js s05 s08                      # 只跑几张
+```
+
+逐字段打印对错、每张用时和积分。s14 送的是 `public/demo/s14_chat.txt`（和中心「导入接龙」粘群聊文字同一条路）；s13 走表格解析、不调模型。真的会扣积分，每张约 0.03–0.06。
+
+## 公网保护
+
+站点在公网上，谁都能打开，捐赠人不登录。下面这些数字都从环境变量读（写进 `~/.config/canteen-demo/env` 后 `sudo systemctl restart canteen-demo`），括号里是默认值。
+
+| 防什么 | 怎么做 | 环境变量（默认） |
+|---|---|---|
+| 刷识别、耗光积分 | 捐赠人：同一 IP 每小时最多识别几张 | `RECOG_PER_IP_HOUR`（10） |
+| | 中心、志愿者：同一 IP 每小时最多几张 | `RECOG_STAFF_PER_HOUR`（60） |
+| | 捐赠人全站每天合计最多几张；到了就对捐赠人关掉识别，提示手动填写 | `RECOG_PUBLIC_PER_DAY`（150） |
+| | 全站每天合计最多几张（含中心、志愿者）；到了就全关，第二天（北京时间）恢复 | `RECOG_PER_DAY`（200） |
+| 刷上传、塞满磁盘 | 单张照片上限（手机上已压成长边 1600px 的 JPEG，一般几百 KB） | `PHOTO_MAX_KB`（2048） |
+| | 只收真的 JPEG：看文件头（`FF D8 FF`），不看扩展名和 data URL 里写的类型 | — |
+| | 捐赠人：同一 IP 每小时最多传几张 | `UPLOAD_PER_IP_HOUR`（20） |
+| | 中心、志愿者：同一 IP 每小时最多传几张 | `UPLOAD_STAFF_PER_HOUR`（120） |
+| | 数据目录（数据库 + 照片）总大小上限，到了就拒收照片；中心总览上显示用了多少 | `DATA_MAX_MB`（1024） |
+| 猜中心密码 | 同一 IP 连续输错几次就锁；锁着的时候密码对了也进不去；登录成功清零 | `LOGIN_MAX_FAILS`（5）、`LOGIN_LOCK_MIN`（15 分钟） |
+| 被搜索引擎收录 | `/robots.txt` 全部禁止；所有响应带 `X-Robots-Tag: noindex, nofollow` | — |
+| 被别的网站嵌进去 | 所有响应带 `X-Frame-Options: DENY`、`Content-Security-Policy: frame-ancestors 'none'`、`X-Content-Type-Options: nosniff` | — |
+
+- 客户端 IP：服务只听 `127.0.0.1`，前面是 Caddy。只有请求来自本机（`127.0.0.1` / `::1`）时才信 `X-Forwarded-For`，取最后一段（离服务最近那层代理写的）；不是本机来的，直接用连接的对端地址。
+- 每小时的计次和登录锁在内存里，重启服务就清零；每天的识别次数记在数据库里，重启不清零。
+- 估算：全站每天上限 200 次 × 每次约 0.05 积分 ≈ 每天最多 10 积分。
 
 ## 冒烟测试
 
@@ -66,7 +107,14 @@ journalctl -u canteen-demo -n 50
 cd app && npm run smoke
 ```
 
-起一个临时服务（端口 3199、临时数据目录、不配密钥），经接口把第 11 节 6 步走一遍，再查：公开页、回执、找回、草稿里没有取件码、完整运单号、手机号、尾号；实收提交前是空的；状态不能往回走；操作记录不能改、不能删；手机号和尾号加密存；面单照片不公开。跑完删掉临时数据。
+起一个临时服务（端口 3199、临时数据目录），看图接本机一个假的 WorkBuddy 网关（端口 3197，同样的 SSE 格式，可以切成出错、超时，不花积分），经接口把第 11 节 6 步走一遍，再查：
+
+- 公开页、回执、找回、草稿里没有取件码、完整运单号、手机号、尾号；实收提交前是空的；状态不能往回走；操作记录不能改、不能删；手机号和尾号加密存；面单照片不公开。
+- 识别出错、超时都提示「识别没成功，请手动填写」，流程照样走。
+- 中心改包裹字段（改前改后进操作记录、重复运单号拦住、已取不能改取件码、清点过不能改登记物品）；没清点的「待认领」包裹认领到认捐；清除「有问题」要写原因。
+- 公网保护每一条：把限额调小（每小时识别 3 次、上传 3 张、单张 64KB、输错 3 次就锁），验证到了上限确实拦；再起一个服务（端口 3198）验证全站每天识别上限和存储上限。
+
+跑完删掉临时数据。
 
 ## 演示顺序（第 11 节）
 

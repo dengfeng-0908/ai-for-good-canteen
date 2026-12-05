@@ -19,6 +19,7 @@ function daysSince(iso, now = new Date()) {
   if (!iso) return null;
   return bjDayIndex(now) - bjDayIndex(new Date(iso));
 }
+function fmtDay(d) { const p = bjParts(d); return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; }
 function fmtDate(iso) { if (!iso) return null; const p = bjParts(new Date(iso)); return `${p.m} 月 ${p.d} 日`; }
 function fmtTime(iso) { if (!iso) return null; const p = bjParts(new Date(iso)); return `${p.m}-${p.d} ${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`; }
 function bjIso(y, m, d, hh = 12, mm = 0) {
@@ -283,7 +284,7 @@ function pickupReminder(volName, canteen, place, n, days, link) {
 function httpErr(status, msg) { const e = new Error(msg); e.status = status; return e; }
 
 module.exports = {
-  STEPS, STEP_COL, REASONS, ANON, daysSince, fmtDate, fmtTime, parseArrival, parseQty, fmtQty, fmtQtyNoName, cnNum,
+  STEPS, STEP_COL, REASONS, ANON, daysSince, fmtDay, fmtDate, fmtTime, parseArrival, parseQty, fmtQty, fmtQtyNoName, cnNum,
   matchDemand, parseTsv, parseSheet, looksLikeTable, advance, setFlag, flagsOf, tail4, isTailOnly,
   summarize, publicPackage, displayName, stepDates, receiptText, noticeDraft, pickupReminder, httpErr,
 };

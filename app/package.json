@@ -2,11 +2,12 @@
   "name": "canteen-demo",
   "version": "0.1.0",
   "private": true,
-  "description": "长辈食堂物资工具 demo（示意）。零依赖：Node 22 自带的 node:sqlite 和 http。",
+  "description": "长辈食堂物资工具 demo（示意）。零依赖：Node 22 自带的 node:sqlite、http 和 fetch。",
   "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
-    "smoke": "node --disable-warning=ExperimentalWarning smoke.js"
+    "smoke": "node --disable-warning=ExperimentalWarning smoke.js",
+    "eval": "node --disable-warning=ExperimentalWarning vision-eval.js"
   },
   "dependencies": {}
 }
