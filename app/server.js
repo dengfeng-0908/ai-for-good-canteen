@@ -193,7 +193,8 @@ function createPackage(actor, base, info, source, items = []) {
   return pkgById(id);
 }
 
-// 志愿者、中心看到的包裹。取件码只在「待取」时给，已取以后哪里都不再显示
+// 志愿者、中心看到的包裹。取件码只在「待取」时给，已取以后哪里都不再显示。
+// 志愿者（withPhone = false）看到的登记物品只有品名、单位、规格，没有数量：先自己数，提交以后系统再比（先数后对）
 function staffPackage(p, withPhone) {
   const days = D.daysSince(p.arrival_at || p.waiting_at);
   const reg = p.registration_id ? db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id) : null;
@@ -202,7 +203,7 @@ function staffPackage(p, withPhone) {
     tailOnly: D.isTailOnly(p.waybill),
     pickup_code: p.status === '待取' ? p.pickup_code : null, pickup_place: p.pickup_place, arrival_text: p.arrival_text,
     arrival_date: D.fmtDate(p.arrival_at), arrival_source: p.arrival_source, days: p.status === '待取' ? days : null,
-    dest: p.dest, piece: p.piece, items: J(p.items), status: p.status, flags: D.flagsOf(p), problem_note: p.problem_note, mismatch_note: p.mismatch_note,
+    dest: p.dest, piece: p.piece, items: withPhone ? J(p.items) : J(p.items).map(i => ({ name: i.name, unit: i.unit, spec: i.spec })), status: p.status, flags: D.flagsOf(p), problem_note: p.problem_note, mismatch_note: p.mismatch_note,
     source: p.source, steps: Object.fromEntries(D.STEPS.filter(s => p[D.STEP_COL[s]]).map(s => [s, D.fmtTime(p[D.STEP_COL[s]])])),
     pickedDays: p.status === '已取' ? D.daysSince(p.picked_at) : null,
   };
@@ -497,9 +498,11 @@ on('POST', '/api/vol/pkg/:id/count', (req, { id }, body) => {
     if (!it.name) throw httpErr(400, `第 ${i + 1} 项没写品名`);
     if (it.qty == null || it.qty < 0) throw httpErr(400, `第 ${i + 1} 项「${it.name}」的数量要自己数了填`);
     it.mismatch = itemMismatch(expected, it);
-    if (it.mismatch && !it.reason) throw httpErr(400, `第 ${i + 1} 项「${it.name}」和登记的不一样，请选一个原因`);
     if (it.reason === '其他' && !it.reasonNote) throw httpErr(400, `第 ${i + 1} 项选了「其他」，请写一句说明`);
   });
+  // 和登记对不上又没选原因：告诉页面是哪几项，不告诉登记的数
+  const needReason = items.map((it, i) => (it.mismatch && !it.reason ? i : -1)).filter(i => i >= 0);
+  if (needReason.length) throw Object.assign(httpErr(400, '和登记的不一样，请再数一遍；确实是这个数，就选一个原因'), { extra: { needReason } });
   // 登记里有、清点里没填的，也算对不上
   const missing = expected.filter(e => e.name && !items.some(it => it.name && (e.name.includes(it.name) || it.name.includes(e.name))));
   if (missing.length) throw httpErr(400, `登记里有「${missing.map(m => m.name).join('、')}」，请也填一行（没有就填 0 并选原因）`);
@@ -563,7 +566,9 @@ on('POST', '/api/center/logout', req => { const t = cookies(req).cs; if (t) db.r
 on('GET', '/api/center/me', req => {
   const ok = !!centerActor(req);
   if (!ok) return { ok };
-  return { ok, recognizer: recognizerOn(true), recognizerNote: !vision.configured() ? '识别服务未配置：截图和群聊文字需要手动填写。' : !recognizerOn(true) ? '今天的识别次数用完了：截图和群聊文字需要手动填写，明天恢复。' : null, model: vision.model(), baseUrl: BASE_URL };
+  const L = lists();
+  const badges = { todo: L.noPickup.length + L.unclaimed.length + L.mismatch.length, drafts: db.get('SELECT COUNT(*) n FROM drafts WHERE sent_at IS NULL').n };
+  return { ok, badges, recognizer: recognizerOn(true), recognizerNote: !vision.configured() ? '识别服务未配置：截图和群聊文字需要手动填写。' : !recognizerOn(true) ? '今天的识别次数用完了：截图和群聊文字需要手动填写，明天恢复。' : null, model: vision.model(), baseUrl: BASE_URL };
 });
 on('GET', '/api/center/canteens', req => {
   needCenter(req);
@@ -599,6 +604,7 @@ on('GET', '/api/center/overview', req => {
     const inB = arr => arr.filter(x => x.batch_id === b.id).length;
     return {
       id: b.id, code: b.code, slug: b.slug, canteen: cn.name, round: b.round, pledgeStatus: b.pledge_status, status: b.status,
+      lines: s.lines.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, pledged: l.pledged, short: l.short, over: l.over, arrived: l.arrived, otherUnits: l.otherUnits.length })),
       demand: s.lines.map(l => `${l.name} ${l.qty}${l.unit}`).join('、'),
       pledged: s.lines.map(l => `${l.name} ${l.pledged}${l.unit}${l.otherUnits.length ? ` + ${l.otherUnits.length} 条单位不同` : ''}`).join('、'),
       packages: pk.length, waiting: pk.filter(p => p.status === '待取').length, picked: n('已取'), counted: n('已清点'), verified: n('核对过'),
@@ -945,7 +951,7 @@ const server = http.createServer(async (req, res) => {
     send(res, 404, '没有这个页面', { 'Content-Type': 'text/plain; charset=utf-8' });
   } catch (e) {
     if (!e.status) console.error(e);
-    json(res, e.status || 500, { error: e.status ? e.message : '服务器出错了' });
+    json(res, e.status || 500, { error: e.status ? e.message : '服务器出错了', ...(e.status && e.extra) });
   }
 });
 server.listen(PORT, HOST, () => console.log(`canteen-demo listening on http://${HOST}:${PORT}  data=${DATA_DIR}  recognizer=${vision.configured() ? 'WorkBuddy ' + vision.model() : 'off'}  limits=${JSON.stringify(G.limits())}`));

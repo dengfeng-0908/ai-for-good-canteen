@@ -1,10 +1,12 @@
-// 页面通用小工具：拼元素、提示、照片压缩、手动涂抹遮挡、可原位改的识别卡片。
+// 页面通用小工具：拼元素、提示条、底部弹层（代替浏览器自带的 confirm / prompt）、照片压缩、手指涂黑、可原位改的识别卡片。
 export function h(tag, attrs = {}, ...kids) {
-  const el = document.createElement(tag);
+  const [name, ...cls] = tag.split('.');
+  const el = document.createElement(name || 'div');
+  if (cls.length) el.className = cls.join(' ');
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v;
+    else if (k === 'class') el.className = (el.className ? el.className + ' ' : '') + v;
     else if (k === 'html') el.innerHTML = v;
     else if (k === 'value') el.value = v;
     else el.setAttribute(k, v === true ? '' : v);
@@ -21,21 +23,61 @@ export function mount(el, ...kids) {
   el.replaceChildren(...kids.flat(Infinity).filter(c => c != null && c !== false).map(c => (c instanceof Node ? c : document.createTextNode(String(c)))));
 }
 
-export function toast(msg, bad) {
-  const t = h('div', { class: 'toast' + (bad ? ' bad' : '') }, msg);
-  document.body.append(t);
-  setTimeout(() => t.remove(), bad ? 5000 : 2500);
+// ---------- 提示条：同一时间只留一条；可带一个操作（比如「撤销」） ----------
+let toastEl = null; let toastTimer = null;
+export function clearToast() { if (toastEl) toastEl.remove(); toastEl = null; clearTimeout(toastTimer); }
+export function toast(msg, bad, { action, onAction, ms } = {}) {
+  clearToast();
+  const t = h('div.toast', { class: bad ? 'bad' : null, role: 'status' }, h('span', {}, msg),
+    action ? h('button', { type: 'button', onclick: () => { clearToast(); onAction(); } }, action) : null);
+  document.body.append(t); toastEl = t;
+  toastTimer = setTimeout(() => { if (toastEl === t) clearToast(); }, ms || (bad ? 5000 : 2200));
 }
 export async function guard(fn, btn) {
   if (btn) btn.disabled = true;
   try { return await fn(); } catch (e) { toast(e.message, true); return undefined; } finally { if (btn) btn.disabled = false; }
 }
 
-export function sampleBadge() {
-  document.body.append(h('div', { class: 'sample-badge' }, '示意'));
+// 示意标识：页面顶部一条细条
+export function demoBar(text = '示意页面 · 数据全部是编的演示样例') {
+  document.body.prepend(h('div.demo-bar', {}, text));
 }
 
-// 照片先在手机上压缩：长边不超过 1600px，JPEG
+// ---------- 底部半屏弹层 ----------
+// sheet({ title, body, actions: [{ text, kind, value }] }) → 点了哪个按钮就返回它的 value；点遮罩或「取消」返回 null
+export function sheet({ title, text, body, actions }) {
+  return new Promise(resolve => {
+    const close = v => { mask.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
+    const onKey = e => { if (e.key === 'Escape') close(null); };
+    const mask = h('div.sheet-mask', { onclick: e => { if (e.target === mask) close(null); } },
+      h('div.sheet', { role: 'dialog', 'aria-modal': 'true' },
+        title ? h('h2', {}, title) : null,
+        text ? h('p.muted', {}, text) : null,
+        body || null,
+        h('div.acts', {}, actions.map(a => h('button.btn', { type: 'button', class: [a.kind, 'block'].filter(Boolean).join(' '), onclick: () => close(typeof a.value === 'function' ? a.value() : a.value) }, a.text)))));
+    document.body.append(mask);
+    document.addEventListener('keydown', onKey);
+    const first = mask.querySelector('input, textarea'); if (first) first.focus();
+  });
+}
+export const confirmSheet = (title, text, okText, kind) => sheet({ title, text, actions: [{ text: okText, kind, value: true }, { text: '取消', kind: 'secondary', value: false }] }).then(Boolean);
+
+// ---------- 页面骨架 ----------
+export function topbar({ title, sub, back, right }) {
+  return h('header.topbar', {}, h('div.topbar-inner', {},
+    back ? (typeof back === 'string' ? h('a.back-btn', { href: back }, '返回') : h('button.back-btn', { type: 'button', onclick: back }, '返回')) : null,
+    h('div.topbar-title', {}, h('h1', {}, title), sub ? h('div.topbar-sub', {}, sub) : null),
+    right || null));
+}
+export function stickyBar(...kids) { return h('div.sticky-bar', {}, h('div.sticky-bar-inner', {}, kids)); }
+export function stepsBar(cur, total, text) {
+  return h('div.steps', {}, h('span', {}, `第 ${cur} 步 / 共 ${total} 步：`, h('b', {}, text)), h('div.bar', {}, Array.from({ length: total }, (_, i) => h('i', { class: i < cur ? 'on' : '' }))));
+}
+export function field(label, input, { help, optional, cls } = {}) {
+  return h('label.field', { class: cls }, h('span.label', {}, label, optional ? h('span.opt', {}, '（选填）') : null), input, help ? h('span.help', {}, help) : null);
+}
+
+// ---------- 照片：先在手机上压缩，长边不超过 1600px，JPEG ----------
 export function loadImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -59,8 +101,14 @@ export async function compress(file) {
   const c = toCanvas(await loadImage(file));
   return c.toDataURL('image/jpeg', 0.85);
 }
+// 选一张图：拍照（capture）或从相册选
+export function pickFile(onFile, { capture, multiple } = {}) {
+  const f = h('input', { type: 'file', accept: 'image/*', style: 'display:none', multiple: multiple || null, ...(capture ? { capture: 'environment' } : {}) });
+  f.addEventListener('change', () => { const files = [...f.files]; f.remove(); if (files.length) onFile(multiple ? files : files[0]); });
+  document.body.append(f); f.click();
+}
 
-// 截图上传前先遮：页面上给捐赠人看一眼，可以自己用手指涂几笔，涂好的图才上传
+// 截图、面单上传前先遮：用手指在图上涂黑，涂好的图才上传
 export async function maskEditor(file) {
   const canvas = toCanvas(await loadImage(file));
   canvas.className = 'mask-canvas';
@@ -87,60 +135,126 @@ export async function maskEditor(file) {
   return { canvas, undo, dataUrl: () => canvas.toDataURL('image/jpeg', 0.85) };
 }
 
-export async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast('已复制'); }
+// 复制：按钮上直接显示「已复制」两秒
+export async function copy(text, btn, doneText = '已复制') {
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); }
   catch {
     const ta = h('textarea', {}, text); document.body.append(ta); ta.select();
-    try { document.execCommand('copy'); toast('已复制'); } catch { toast('复制不了，请长按文字自己复制', true); }
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
     ta.remove();
   }
+  if (!ok) return toast('复制不了，请长按文字自己复制', true);
+  if (btn) { const old = btn.textContent; btn.textContent = '✓ ' + doneText; setTimeout(() => { btn.textContent = old; }, 2000); } else toast(doneText);
 }
 
-// 识别卡片：每个字段都能原位改；拿不准、没读到的标黄
+// ---------- 状态 ----------
+const ST = { 在路上: 'transit', 待取: 'pickup', 已取: 'picked', 已清点: 'counted', 核对过: 'done' };
+const ST_NAME = {
+  center: { 核对过: '已核对' },
+  donor: { 待取: '到驿站了', 已取: '志愿者已取', 已清点: '食堂已清点', 核对过: '已核对入库' },
+};
+export const statusName = (s, who = 'center') => (ST_NAME[who] && ST_NAME[who][s]) || s;
+export function statusTag(s, who = 'center') { return h('span.tag', { class: ST[s] || '' }, statusName(s, who)); }
+const FLAG = { 待认领: ['unclaimed', '待认领'], 数量对不上: ['mismatch', '对不上'], 有问题: ['issue', '有问题'] };
+export function flagTags(flags) { return (flags || []).map(f => h('span.tag', { class: (FLAG[f] || [])[0] || '' }, (FLAG[f] || [])[1] || f)); }
+export const qtyText = i => `${i.qty ?? '?'} ${i.unit || ''}${i.spec ? '（' + i.spec + '）' : ''}`.replace(/\s+（/, '（').trim();
+export const itemText = i => `${i.name ?? i.item ?? ''} ${qtyText(i)}`;
+// 包裹的称呼：快递 + 尾号；没有运单号就不写「尾号 —」
+export const pkgName = p => `${p.courier || '快递'}${p.tail ? ' · 尾号 ' + p.tail : ''}`;
+
+// ---------- 识别卡片 ----------
+// 读准的收成摘要；没读准、没读到的字段原位展开成橙框；其余点「修改」在原位展开全部字段。每个字段都能改。
 export const PKG_FIELDS = [
   ['courier', '快递公司'], ['waybill', '运单号'], ['pickup_code', '取件码'], ['pickup_place', '取件地点'],
-  ['arrival_text', '到站时间（截图上写的）'], ['dest', '收货的村和食堂'], ['piece', '件数'],
+  ['arrival_text', '到站时间'], ['dest', '收货的村和食堂'], ['piece', '件数'],
 ];
-export const ITEM_FIELDS = [['name', '品名'], ['qty', '数量'], ['unit', '单位'], ['spec', '规格']];
+const ITEM_FIELDS = [['name', '品名'], ['qty', '数量'], ['unit', '单位'], ['spec', '规格']];
+const ITEM_PH = { name: '如 菜籽油', qty: '如 2', unit: '如 桶、袋', spec: '如 5L、10kg' };
 
 export function cardEditor(card, { pkgFields = PKG_FIELDS, withItems = true, big = false } = {}) {
   const unc = new Set(card.uncertain || []);
   const state = { packages: (card.packages || []).map(p => ({ ...p })), items: (card.items || []).map(i => ({ ...i })) };
   if (!state.packages.length) state.packages.push({});
-  const root = h('div', { class: 'card-editor' + (big ? ' big' : '') });
-  const field = (obj, key, label, path) => {
-    const u = unc.has(path);
-    const inp = h('input', { value: obj[key] ?? '', class: u ? 'unsure' : '', placeholder: u ? '没读准，请核对' : '' });
-    inp.addEventListener('input', () => { obj[key] = inp.value.trim() || null; inp.classList.remove('unsure'); });
-    return h('label', { class: 'field' + (u ? ' unsure' : '') }, h('span', {}, label, u ? h('em', {}, ' 待确认') : null), inp);
+  if (state.packages.length === 1) state.items.forEach((it, i) => { if (it.pkg == null && !unc.has(`items.${i}.pkg`)) it.pkg = 0; });
+  const warnInputs = [];
+  const open = new Set();
+  const root = h('div.stack');
+  const lbl = Object.fromEntries(pkgFields);
+  const bind = (obj, key, inp, after) => inp.addEventListener('input', () => { obj[key] = inp.value.trim() || null; inp.classList.remove('flash'); if (after) after(); });
+  const blank = o => !Object.values(o).some(v => v != null && v !== '');
+
+  const warnBox = (obj, key, label, path, after) => {
+    const inp = h('input', { value: obj[key] ?? '', placeholder: key === 'unit' ? '请填单位，如 桶、袋' : obj[key] ? '' : '没读到，请填' });
+    bind(obj, key, inp, after);
+    warnInputs.push(inp);
+    return h('label.warn-box', {}, h('span.label', {}, h('span', {}, label), h('span.warn-badge', {}, obj[key] ? '没读准，请核对' : '没读到，请填')), inp);
   };
   const render = () => {
-    root.replaceChildren();
-    state.packages.forEach((p, i) => {
-      root.append(h('fieldset', { class: 'pkg' },
-        h('legend', {}, `包裹 ${i + 1}`),
-        pkgFields.map(([k, l]) => field(p, k, l, `packages.${i}.${k}`)),
-        state.packages.length > 1 ? h('button', { type: 'button', class: 'link', onclick: () => { state.packages.splice(i, 1); render(); } }, '删掉这个包裹') : null));
+    warnInputs.length = 0;
+    const cards = state.packages.map((p, i) => {
+      const summary = h('div'); const itemsView = h('div');
+      const mine = () => state.items.map((it, j) => [it, j]).filter(([it]) => it.pkg === i);
+      const refresh = () => {
+        const shown = pkgFields.filter(([k]) => p[k] && !unc.has(`packages.${i}.${k}`) && k !== 'courier' && !(big && k === 'pickup_code'));
+        mount(summary,
+          big && p.pickup_code && !unc.has(`packages.${i}.pickup_code`) ? h('div.code-big', {}, p.pickup_code) : null,
+          shown.length ? h('dl.kv', {}, shown.map(([k, l]) => [h('dt', {}, l.replace(/（.*）/, '')), h('dd', { class: k === 'waybill' || k === 'pickup_code' ? 'mono' : '' }, p[k])])) : null);
+        if (withItems) {
+          const list = mine();
+          mount(itemsView, list.length ? h('div.item-list', {}, list.map(([it]) => h('div.item-row', {},
+            h('div', {}, h('b', {}, it.name || '（品名没填）'), it.spec ? h('span.spec', {}, it.spec) : null),
+            h('div.q', {}, `× ${it.qty ?? '?'} ${it.unit || ''}`)))) : h('p.small.faint', {}, '这个包裹里的东西还没填，点「修改」加上。'));
+        }
+      };
+      const title = h('div.title', {}, p.courier || `包裹 ${i + 1}`);
+      const after = () => { title.textContent = p.courier || `包裹 ${i + 1}`; refresh(); };
+      const pkgWarn = pkgFields.filter(([k]) => unc.has(`packages.${i}.${k}`)).map(([k, l]) => warnBox(p, k, l, `packages.${i}.${k}`, after));
+      const itemWarn = withItems ? mine().flatMap(([it, j]) => ITEM_FIELDS.filter(([k]) => unc.has(`items.${j}.${k}`)).map(([k, l]) => warnBox(it, k, `${it.name || '物品'} · ${l}`, `items.${j}.${k}`, refresh))) : [];
+      const editFields = pkgFields.filter(([k]) => !unc.has(`packages.${i}.${k}`)).map(([k, l]) => {
+        const inp = h('input', { value: p[k] ?? '', class: k === 'waybill' || k === 'pickup_code' ? 'mono' : null }); bind(p, k, inp, after);
+        return field(l, inp);
+      });
+      const itemEdits = withItems ? mine().map(([it, j]) => itemEditor(it, j, refresh)) : [];
+      const det = h('details.more', { open: open.has(i) || (blank(p) && !pkgWarn.length) ? true : null, ontoggle: () => (det.open ? open.add(i) : open.delete(i)) },
+        h('summary', {}, '修改这个包裹'),
+        h('div.body', {},
+          h('div.edit-grid', {}, editFields),
+          withItems ? [h('h3', {}, '里面的东西'), itemEdits,
+            h('button.btn.secondary.sm', { type: 'button', onclick: () => { state.items.push({ pkg: i }); open.add(i); render(); } }, '+ 加一样东西')] : null,
+          state.packages.length > 1 ? h('div.row.end', {}, h('button.btn.danger.sm', { type: 'button', onclick: () => { state.packages.splice(i, 1); state.items.forEach(it => { if (it.pkg === i) it.pkg = null; else if (it.pkg > i) it.pkg--; }); open.clear(); render(); } }, '删掉这个包裹')) : null));
+      refresh();
+      return h('section.card.pkg-card', {},
+        h('div.card-head', {}, title, state.packages.length > 1 || !p.courier ? h('span.right', {}, h('span.pkg-no', {}, `包裹 ${i + 1}`)) : null),
+        summary, pkgWarn, withItems ? itemsView : null, itemWarn, det);
     });
-    root.append(h('button', { type: 'button', class: 'secondary', onclick: () => { state.packages.push({}); render(); } }, '+ 再加一个包裹'));
-    if (!withItems) return;
-    root.append(h('h3', {}, '买了什么'));
-    state.items.forEach((it, i) => {
-      const sel = h('select', { class: unc.has(`items.${i}.pkg`) ? 'unsure' : '' },
-        h('option', { value: '' }, '不确定在哪个包裹'),
-        state.packages.map((p, j) => h('option', { value: j, selected: it.pkg === j ? true : null }, `包裹 ${j + 1}${p.waybill ? '（尾号 ' + String(p.waybill).slice(-4) + '）' : ''}`)));
-      sel.addEventListener('change', () => { it.pkg = sel.value === '' ? null : +sel.value; sel.classList.remove('unsure'); });
-      root.append(h('fieldset', { class: 'item' },
-        h('legend', {}, `物品 ${i + 1}`),
-        ITEM_FIELDS.map(([k, l]) => field(it, k, l, `items.${i}.${k}`)),
-        state.packages.length > 1 ? h('label', { class: 'field' + (unc.has(`items.${i}.pkg`) ? ' unsure' : '') }, h('span', {}, '在哪个包裹里'), sel) : null,
-        h('button', { type: 'button', class: 'link', onclick: () => { state.items.splice(i, 1); render(); } }, '删掉这一项')));
-    });
-    root.append(h('button', { type: 'button', class: 'secondary', onclick: () => { state.items.push({ pkg: state.packages.length === 1 ? 0 : null }); render(); } }, '+ 再加一项物品'));
+    // 还不知道在哪个包裹里的东西：选一下
+    const loose = withItems ? state.items.map((it, j) => [it, j]).filter(([it]) => it.pkg == null) : [];
+    mount(root, cards,
+      loose.length ? h('section.card.bar-amber', {}, h('h3', {}, '这几样在哪个包裹里？'),
+        loose.map(([it, j]) => {
+          const sel = h('select', { class: unc.has(`items.${j}.pkg`) ? 'warn' : null }, h('option', { value: '' }, '选一个包裹'),
+            state.packages.map((p, k) => h('option', { value: k }, `包裹 ${k + 1}${p.courier ? '（' + p.courier + '）' : ''}`)));
+          sel.addEventListener('change', () => { it.pkg = sel.value === '' ? null : +sel.value; render(); });
+          return h('div.stack.tight', {}, h('div.item-row', {}, h('b', {}, it.name || '（品名没填）'), h('span.q', {}, `× ${it.qty ?? '?'} ${it.unit || ''}`)), sel);
+        })) : null,
+      h('div.row', {}, h('button.btn.secondary.sm', { type: 'button', onclick: () => { state.packages.push({}); open.add(state.packages.length - 1); render(); } }, '+ 还有一个包裹')));
   };
+  function itemEditor(it, j, refresh) {
+    const inputs = ITEM_FIELDS.filter(([k]) => !unc.has(`items.${j}.${k}`)).map(([k, l]) => {
+      const inp = h('input', { value: it[k] ?? '', placeholder: ITEM_PH[k], inputmode: k === 'qty' ? 'decimal' : null }); bind(it, k, inp, refresh);
+      return field(l, inp, { cls: k === 'name' ? 'full' : null });
+    });
+    const moveSel = state.packages.length > 1 ? h('select', {}, state.packages.map((p, k) => h('option', { value: k, selected: it.pkg === k ? true : null }, `在包裹 ${k + 1} 里`))) : null;
+    if (moveSel) moveSel.addEventListener('change', () => { it.pkg = +moveSel.value; render(); });
+    return h('div.item-edit', {}, inputs, moveSel ? h('div.full', {}, moveSel) : null,
+      h('div.full.row.end', {}, h('button.btn.danger.sm', { type: 'button', onclick: () => { state.items.splice(j, 1); render(); } }, '删掉这一样')));
+  }
   render();
-  return { el: root, value: () => state };
+  return {
+    el: root, value: () => state,
+    uncertainCount: () => warnInputs.length,
+    // 还空着的「没读准」字段：返回第一个，页面滚过去闪一下
+    firstEmptyWarn: () => warnInputs.find(i => !i.value.trim()) || null,
+  };
 }
-
-export function statusChip(s) { return h('span', { class: 'chip st-' + s }, s); }
-export function flagChips(flags) { return (flags || []).map(f => h('span', { class: 'chip flag' }, f)); }

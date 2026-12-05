@@ -194,7 +194,18 @@ async function main() {
     let trip = (await get('/api/vol/trip', { token: volToken })).json;
     const tA = trip.packages.find(p => p.id === pA.id);
     check('提交前实收是空的（没有预填清点数）', tA && tA.count === null && trip.packages.every(p => p.count === null));
-    check('品名按登记带出来', tA.items.length === 1 && tA.items[0].name === '压榨一级花生油');
+    check('品名按登记带出来，单位、规格也带（给提示，不预选）', tA.items.length === 1 && tA.items[0].name === '压榨一级花生油' && tA.items[0].unit === '桶' && tA.items[0].spec === '5L');
+    // 先数后对：清点页只从「待取件」「这趟带来的」两个接口拿数据，提交实收前这两个接口里都不能有登记数、认捐数
+    const noQty = list => list.every(p => (p.items || []).every(i => !('qty' in i)) && !('pledge' in p) && !('pledges' in p) && !('candidates' in p));
+    check('先数后对：「这趟带来的」接口不含登记数、认捐数', noQty(trip.packages) && !JSON.stringify(trip).includes('"qty"'), JSON.stringify(trip).slice(0, 300));
+    check('先数后对：「待取件」接口也不含登记数', noQty((await get('/api/vol/pickups', { token: volToken })).json.groups.flatMap(g => g.items)));
+    const jsDir = path.join(__dirname, 'public/js');
+    const js = Object.fromEntries(fs.readdirSync(jsDir).map(f => [f, fs.readFileSync(path.join(jsDir, f), 'utf8')]));
+    check('先数后对：志愿者页面不显示登记数', !js['volunteer.js'].includes('登记写的数量'));
+    const bad = Object.keys(js).filter(f => require('node:child_process').spawnSync(process.execPath, ['--input-type=module', '--check'], { input: js[f] }).status !== 0);
+    check('页面脚本都能按 ES module 解析（没有语法错）', !bad.length, bad.join(','));
+    const native = Object.keys(js).filter(f => /\b(confirm|prompt|alert)\(/.test(js[f]));
+    check('页面里没有浏览器自带的 confirm / prompt / alert 弹窗', !native.length, native.join(','));
     await post(`/api/vol/pkg/${pA.id}/count-start`, {}, { token: volToken });
     const label = (await post('/api/vol/photo', { kind: 'label', image: JPEG, packageId: pA.id }, { token: volToken })).json.photoId;
     const goods = (await post('/api/vol/photo', { kind: 'goods', image: JPEG, packageId: pA.id }, { token: volToken })).json.photoId;
@@ -202,8 +213,9 @@ async function main() {
     check('没拍物资照片不能提交', true);
     await post(`/api/vol/pkg/${pA.id}/count`, { labelPhotoId: label, goodsPhotoIds: [goods], items: [{ name: '压榨一级花生油', qty: '', unit: '桶' }] }, { token: volToken, expect: 400 });
     check('数量没填不能提交', true);
-    await post(`/api/vol/pkg/${pA.id}/count`, { labelPhotoId: label, goodsPhotoIds: [goods], items: [{ name: '压榨一级花生油', qty: 1, unit: '桶', spec: '5L' }] }, { token: volToken, expect: 400 });
-    check('和登记对不上又没选原因，不能提交', true);
+    const mm = await post(`/api/vol/pkg/${pA.id}/count`, { labelPhotoId: label, goodsPhotoIds: [goods], items: [{ name: '压榨一级花生油', qty: 1, unit: '桶', spec: '5L' }] }, { token: volToken, expect: 400 });
+    check('和登记对不上又没选原因，不能提交；告诉页面是第几项要选原因', JSON.stringify(mm.json.needReason) === '[0]', mm.text);
+    check('对不上时的提示也不带登记的数', !/2\s*桶|登记.*2/.test(mm.json.error), mm.json.error);
     const cr = (await post(`/api/vol/pkg/${pA.id}/count`, { labelPhotoId: label, waybillRead: 'JD0158729436017', goodsPhotoIds: [goods], items: [{ name: '压榨一级花生油', qty: 1, unit: '桶', spec: '5L', reason: '少了' }] }, { token: volToken })).json;
     check('故意少一桶：记成对不上；s08 面单运单号和包裹对不上', cr.mismatch === true && cr.waybillMatch === 0);
     await post('/api/vol/trip/confirm', { confirmerName: '' }, { token: volToken, expect: 400 });

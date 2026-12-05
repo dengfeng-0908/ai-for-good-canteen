@@ -10,7 +10,7 @@ async function req(method, url, body) {
   try { data = await res.json(); } catch { /* 非 JSON */ }
   if (!res.ok) {
     const e = new Error((data && data.error) || `出错了（${res.status}）`);
-    e.status = res.status;
+    e.status = res.status; e.data = data;
     throw e;
   }
   return data;
