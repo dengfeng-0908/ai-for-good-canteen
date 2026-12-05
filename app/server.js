@@ -808,6 +808,7 @@ const server = http.createServer(async (req, res) => {
       return serveFile(res, f);
     }
     if (p === '/healthz') return json(res, 200, { ok: true });
+    if (p === '/favicon.ico') return send(res, 204, '');
     const pg = page(p);
     if (pg) return serveFile(res, path.join(PUB, pg));
     send(res, 404, '没有这个页面', { 'Content-Type': 'text/plain; charset=utf-8' });

@@ -1,6 +1,6 @@
 // 志愿者：专属链接，不用密码。字大，一屏只做一件事。
 import { volunteer as api, photoUrl } from './api.js';
-import { h, $, toast, guard, sampleBadge, compress, maskEditor, cardEditor } from './ui.js';
+import { h, $, mount, toast, guard, sampleBadge, compress, maskEditor, cardEditor } from './ui.js';
 
 const app = $('#app');
 sampleBadge();
@@ -8,7 +8,7 @@ const UNITS = ['袋', '桶', '枚', '箱', '瓶', '包', '斤', '件', '盒'];
 let me = null;
 
 const back = (fn = home, text = '← 回首页') => h('button', { class: 'secondary', onclick: () => guard(fn) }, text);
-const show = (...kids) => { app.replaceChildren(...kids); window.scrollTo(0, 0); };
+const show = (...kids) => { mount(app, ...kids); window.scrollTo(0, 0); };
 function pickFile(onFile, capture) {
   const f = h('input', { type: 'file', accept: 'image/*', style: 'display:none', ...(capture ? { capture: 'environment' } : {}) });
   f.addEventListener('change', () => { if (f.files[0]) onFile(f.files[0]); f.value = ''; });
@@ -130,15 +130,15 @@ async function countLabel(p, reasons) {
       const r = await api.uploadPhoto('label', await compress(f), p.id);
       st.labelPhotoId = r.photoId;
       let read = null;
-      if (me.recognizer) { info.replaceChildren(h('p', {}, '正在读面单……')); try { read = (await api.recognize(r.photoId)).card.packages[0]?.waybill || null; } catch (e) { toast(e.message, true); } }
+      if (me.recognizer) { mount(info, h('p', {}, '正在读面单……')); try { read = (await api.recognize(r.photoId)).card.packages[0]?.waybill || null; } catch (e) { toast(e.message, true); } }
       const inp = h('input', { value: read || '', placeholder: '面单上的运单号' });
       const check = () => {
         const v = inp.value.trim(); st.waybillRead = v || null;
         const ok = v && p.waybill && (v === p.waybill || (p.tailOnly && v.slice(-4) === p.tail));
-        res.replaceChildren(!v ? '' : ok ? h('p', {}, '✓ 运单号对上了') : h('p', { class: 'red' }, `对不上：这个包裹登记的是 ${p.waybill || '（没有运单号）'}。请看一眼是不是拿错了包裹；确实是这个就继续。`));
+        mount(res, !v ? '' : ok ? h('p', {}, '✓ 运单号对上了') : h('p', { class: 'red' }, `对不上：这个包裹登记的是 ${p.waybill || '（没有运单号）'}。请看一眼是不是拿错了包裹；确实是这个就继续。`));
       };
       const res = h('div'); inp.addEventListener('input', check);
-      info.replaceChildren(h('img', { src: photoUrl(`/photo/${r.photoId}`), style: 'max-width:100%;max-height:240px' }),
+      mount(info, h('img', { src: photoUrl(`/photo/${r.photoId}`), style: 'max-width:100%;max-height:240px' }),
         h('label', { class: 'field' }, h('span', {}, me.recognizer ? '读出的运单号（可以改）' : '识别服务未配置，请手动填写运单号'), inp), res);
       check();
     }), true) }, '拍面单'),
@@ -167,19 +167,19 @@ function countItems(p, reasons, st) {
   }
   const rows = h('div');
   const render = () => {
-    rows.replaceChildren(...st.items.map((it, idx) => {
+    mount(rows, ...st.items.map((it, idx) => {
       const name = h('input', { value: it.name, placeholder: '品名' });
       name.addEventListener('input', () => { it.name = name.value.trim(); });
       const qty = h('input', { class: 'qty', type: 'number', inputmode: 'decimal', min: 0, value: it.qty, placeholder: '数' });
       const reasonBox = h('div');
       const renderReason = () => {
         const need = it.expected != null && it.qty !== '' && Number(it.qty) !== Number(it.expected);
-        if (!need && !it.reason) { reasonBox.replaceChildren(h('button', { class: 'link', onclick: () => { it.reason = ' '; renderReason(); } }, '有破损、临期等情况')); return; }
+        if (!need && !it.reason) { mount(reasonBox, h('button', { class: 'link', onclick: () => { it.reason = ' '; renderReason(); } }, '有破损、临期等情况')); return; }
         const sel = h('select', {}, h('option', { value: '' }, need ? '和登记的不一样，选一个原因' : '选一个情况'), reasons.map(r => h('option', { value: r, selected: it.reason === r ? true : null }, r)));
         sel.addEventListener('change', () => { it.reason = sel.value; renderReason(); });
         const note = h('input', { value: it.reasonNote, placeholder: it.reason === '其他' ? '请写一句说明（必填）' : '说明（可以不写）' });
         note.addEventListener('input', () => { it.reasonNote = note.value.trim(); });
-        reasonBox.replaceChildren(sel, note);
+        mount(reasonBox, sel, note);
       };
       qty.addEventListener('input', () => { it.qty = qty.value; renderReason(); });
       const chips = h('div', { class: 'unitchips' }, UNITS.map(u => h('button', { type: 'button', class: it.unit === u ? 'on' : '', onclick: () => { it.unit = u; render(); } }, u)));
@@ -220,7 +220,7 @@ function handoff(pk) {
         h('button', { class: 'link', onclick: () => {
           const t = h('input', { placeholder: '哪里不对，写一句' });
           t.addEventListener('input', () => { dissent[p.id] = t.value.trim(); });
-          box.replaceChildren(t); t.focus();
+          mount(box, t); t.focus();
         } }, '这个包裹有不同意见'));
     }),
     h('label', { class: 'field' }, h('span', {}, '食堂确认人称呼'), name),

@@ -1,6 +1,6 @@
 // 中心：密码登录。总览、发布、导入接龙、三张清单、核对、草稿箱、志愿者链接。
 import { center as api } from './api.js';
-import { h, $, toast, guard, sampleBadge, copy, statusChip, flagChips } from './ui.js';
+import { h, $, mount, toast, guard, sampleBadge, copy, statusChip, flagChips } from './ui.js';
 
 const app = $('#app');
 sampleBadge();
@@ -10,14 +10,14 @@ const nav = cur => h('div', { class: 'tabs' },
   [['#/', '总览'], ['#/lists', '三张清单'], ['#/drafts', '草稿箱'], ['#/people', '志愿者'], ['#/new', '发布一批']]
     .map(([href, t]) => h('a', { href, class: cur === href ? 'on' : '' }, t)),
   h('a', { href: '#', onclick: e => { e.preventDefault(); guard(async () => { await api.logout(); location.reload(); }); } }, '退出'));
-const show = (cur, ...kids) => { app.replaceChildren(nav(cur), ME && !ME.recognizer ? h('div', { class: 'sample-note' }, '识别服务未配置：截图和群聊文字需要手动填写。') : null, ...kids); };
+const show = (cur, ...kids) => { mount(app, nav(cur), ME && !ME.recognizer ? h('div', { class: 'sample-note' }, '识别服务未配置：截图和群聊文字需要手动填写。') : null, ...kids); };
 const qtyTxt = i => `${i.name ?? i.item ?? ''} ${i.qty ?? '?'}${i.unit || ''}${i.spec ? '（' + i.spec + '）' : ''}`;
 
 async function login() {
   const pw = h('input', { type: 'password', placeholder: '中心密码' });
   const go = () => guard(async () => { await api.login(pw.value); route(); });
   pw.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  app.replaceChildren(h('h1', {}, '长辈食堂物资 · 中心'), h('div', { class: 'box', style: 'max-width:360px' }, pw, h('p'), h('button', { onclick: go }, '登录')));
+  mount(app, h('h1', {}, '长辈食堂物资 · 中心'), h('div', { class: 'box', style: 'max-width:360px' }, pw, h('p'), h('button', { onclick: go }, '登录')));
 }
 
 // ---------- 总览 ----------
@@ -59,7 +59,7 @@ async function newBatch() {
       h('label', { class: 'field' }, h('span', {}, '筹集日期（编号 = 食堂简称 + 这个日期）'), date),
       h('label', { class: 'field' }, h('span', {}, '受益长辈人数'), ben),
       h('h3', {}, '需要的物资'), rows, h('button', { class: 'secondary', onclick: () => addRow() }, '+ 一行'),
-      h('button', { class: 'link', onclick: () => { rows.replaceChildren(); addRow('油', 5, '桶'); addRow('米', 200, '斤'); addRow('鸡蛋', 300, '枚'); ben.value = '36'; date.value = `${d.getFullYear()}-12-01`; } }, '  （演示用）照 s12 示意筹物通知填'),
+      h('button', { class: 'link', onclick: () => { mount(rows); addRow('油', 5, '桶'); addRow('米', 200, '斤'); addRow('鸡蛋', 300, '枚'); ben.value = '36'; date.value = `${d.getFullYear()}-12-01`; } }, '  （演示用）照 s12 示意筹物通知填'),
       h('label', { class: 'field' }, h('span', {}, '建议寄达时段'), win),
       h('label', { class: 'field' }, h('span', {}, '接龙截止日期'), dl),
       h('button', { onclick: e => guard(async () => {
@@ -126,7 +126,7 @@ function importPreview(id, r, out) {
     };
     rows.slice().forEach(add);
     if (!rows.length) add();
-    out.replaceChildren(h('div', { class: 'box' },
+    mount(out, h('div', { class: 'box' },
       r.error ? h('div', { class: 'sample-note' }, r.error) : h('p', { class: 'small muted' }, `模型读成下面几条认捐（${r.model}，${Math.round(r.ms / 1000)} 秒）。黄色的是没读准的，请原位改，点确认才算数。`),
       h('table', {}, h('tr', {}, ['捐赠人', '物品', '数量', '单位', '规格', ''].map(t => h('th', {}, t))), tbody),
       h('button', { class: 'secondary', onclick: () => add() }, '+ 一行'), ' ',
@@ -138,7 +138,7 @@ function importPreview(id, r, out) {
     return;
   }
   const picks = r.groups.map(g => ({ g, on: g.matchesBatch }));
-  out.replaceChildren(h('div', { class: 'box' },
+  mount(out, h('div', { class: 'box' },
     h('p', {}, `这张表里有 ${r.groups.length} 组：`, r.groups.map(g => `${g.canteen} ${g.date}`).join('、'), '。「寄送地址和收件人」那一列不导入。'),
     picks.map(pk => {
       const g = pk.g;
@@ -213,8 +213,9 @@ async function pkg(id) {
   const pledgeSel = h('select', {}, h('option', { value: '' }, '（不对应认捐）'), d.candidates.map(c => h('option', { value: c.id, selected: d.verification?.pledge_id === c.id ? true : null }, `${c.donor} ${c.item} ${c.qty ?? ''}${c.unit || ''}（${c.why}）`)));
   const keep = h('input', { type: 'checkbox', style: 'width:auto', checked: p.flags.includes('数量对不上') ? true : null });
   const concl = h('input', { placeholder: '结论（处理完写一句）' });
-  const goods = d.photos.filter(x => x.kind !== 'label');
-  const labels = d.photos.filter(x => x.kind === 'label');
+  // 只有物资、使用照片能选公开；截图、短信、面单只给中心看
+  const goods = d.photos.filter(x => ['goods', 'usage'].includes(x.kind));
+  const labels = d.photos.filter(x => !['goods', 'usage'].includes(x.kind));
   const checks = goods.map(ph => ({ ph, cb: h('input', { type: 'checkbox', checked: (d.verification ? ph.is_public : ph.kind === 'goods') ? true : null }) }));
   show('', h('h1', {}, `包裹 ${p.courier || ''} ${p.waybill || ''}`),
     h('div', { class: 'row' }, statusChip(p.status), flagChips(p.flags), p.batch_candidate ? h('span', { class: 'chip' }, '批次待定') : null, h('span', { class: 'small muted' }, `来源：${p.source}`)),
@@ -233,9 +234,9 @@ async function pkg(id) {
         h('div', { class: 'small muted' }, `清点页打开 ${d.count.started || '—'}，填完 ${d.count.submitted}${d.count.seconds != null ? `，用了 ${d.count.seconds} 秒` : ''}`)] : h('div', { class: 'muted' }, '还没清点'),
         d.trip ? h('div', {}, `食堂确认：${d.trip.confirmer}（${d.trip.at}）`, d.trip.dissent ? h('div', { class: 'red' }, `不同意见：${d.trip.dissent}`) : null) : null)),
     h('h3', {}, '照片'),
-    h('p', { class: 'small muted' }, '勾了的物资照片核对后出现在公开页上。有人脸的请取消。面单照片不能公开，不在这里选。'),
+    h('p', { class: 'small muted' }, '勾了的物资照片核对后出现在公开页上。有人脸的请取消。截图和面单照片不能公开，不在这里选。'),
     h('div', { class: 'thumbs' }, checks.map(({ ph, cb }) => h('label', {}, cb, h('img', { src: ph.url, title: ph.kind })))),
-    labels.length ? h('details', {}, h('summary', { class: 'small' }, `面单 / 截图照片 ${labels.length} 张（只给中心看）`), h('div', { class: 'thumbs' }, labels.map(ph => h('img', { src: ph.url })))) : null,
+    labels.length ? h('details', {}, h('summary', { class: 'small' }, `截图 / 面单照片 ${labels.length} 张（只给中心看）`), h('div', { class: 'thumbs' }, labels.map(ph => h('img', { src: ph.url })))) : null,
     canVerify ? h('div', { class: 'box' }, h('h3', {}, '核对（一次确认）'),
       h('label', { class: 'field' }, h('span', {}, '属于哪一批'), batchSel),
       h('label', { class: 'field' }, h('span', {}, '对应哪条登记'), regSel),
@@ -246,7 +247,7 @@ async function pkg(id) {
         const r = await api.verify(id, { batchId: +batchSel.value, registrationId: regSel.value || null, pledgeId: pledgeSel.value || null, publicPhotoIds: checks.filter(x => x.cb.checked).map(x => x.ph.id), keepMismatch: keep.checked, conclusion: concl.value.trim() });
         toast(r.receipt ? '核对过，回执草稿已写好' : '核对过'); pkg(id);
       }, e.target) }, '核对过')) : null,
-    d.receipt ? [h('h3', {}, '回执'), draftBox({ kind: '回执', text: d.receipt, id: 0, sent_at: 1 })] : null,
+    d.receipt ? [h('h3', {}, '回执（草稿箱里也有一份）'), h('div', { class: 'box' }, h('div', { class: 'draft' }, d.receipt), h('button', { class: 'secondary', onclick: () => copy(d.receipt) }, '复制'))] : null,
     h('details', {}, h('summary', {}, `操作记录（${d.audit.length}）`),
       h('table', {}, h('tr', {}, ['时间', '谁', '字段', '改前', '改后', '怎么来的'].map(t => h('th', {}, t))),
         d.audit.map(a => h('tr', {}, h('td', {}, a.at), h('td', {}, `${a.role} ${a.actor_name || ''}`), h('td', {}, a.field), h('td', {}, a.before ?? ''), h('td', {}, a.after ?? ''), h('td', {}, a.how))))));
@@ -264,11 +265,10 @@ async function people() {
     cs.map(c => {
       const name = h('input', { placeholder: '称呼，比如「王老师」' });
       const phone = h('input', { placeholder: '手机号（11 位，可以不填）', inputmode: 'numeric' });
-      const out = h('div');
       return h('div', { class: 'box' }, h('h3', {}, c.name),
         c.volunteers.map(v => h('div', {}, `${v.name} · ${v.phone || '没留电话'} · `, h('a', { href: v.link, target: '_blank' }, '专属链接'), ' ', h('button', { class: 'secondary', onclick: () => copy(v.link) }, '复制链接'))),
         h('div', { class: 'row' }, h('div', { class: 'grow' }, name), h('div', { class: 'grow' }, phone),
-          h('button', { onclick: e => guard(async () => { const r = await api.addVolunteer(c.id, name.value, phone.value.trim()); out.replaceChildren('新链接：', h('a', { href: r.link, target: '_blank' }, r.link)); toast('已生成'); setTimeout(people, 1500); }, e.target) }, c.volunteers.length ? '换人，生成新链接' : '生成专属链接')), out);
+          h('button', { onclick: e => guard(async () => { await api.addVolunteer(c.id, name.value, phone.value.trim()); toast('已生成，旧链接已作废'); await people(); }, e.target) }, c.volunteers.length ? '换人，生成新链接' : '生成专属链接')));
     }));
 }
 

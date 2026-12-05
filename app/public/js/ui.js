@@ -16,6 +16,10 @@ export function h(tag, attrs = {}, ...kids) {
   return el;
 }
 export const $ = (s, r = document) => r.querySelector(s);
+// 换掉一个元素的全部内容：数组拍平，空值跳过
+export function mount(el, ...kids) {
+  el.replaceChildren(...kids.flat(Infinity).filter(c => c != null && c !== false).map(c => (c instanceof Node ? c : document.createTextNode(String(c)))));
+}
 
 export function toast(msg, bad) {
   const t = h('div', { class: 'toast' + (bad ? ' bad' : '') }, msg);

@@ -1,6 +1,6 @@
 // 捐赠人：批次链接 = 公开进度页 + 登记入口。不登录，可匿名。
 import { donor as api } from './api.js';
-import { h, $, toast, guard, sampleBadge, maskEditor, cardEditor, statusChip } from './ui.js';
+import { h, $, mount, toast, guard, sampleBadge, maskEditor, cardEditor, statusChip } from './ui.js';
 
 const slug = location.pathname.split('/')[2];
 const TOK = `canteen.tokens.${slug}`;
@@ -42,10 +42,10 @@ async function home() {
       h('button', { onclick: e => guard(async () => {
         const r = await api.recover(slug, tailInput.value.trim());
         const out = recoverBox.querySelector('.found') || recoverBox.appendChild(h('div', { class: 'found' }));
-        out.replaceChildren(...(r.packages.length ? r.packages.map(p => pkgRow(p, true)) : [h('p', { class: 'muted' }, '没找到。没留尾号的，可以在下面列表里按运单尾号认出自己那一行。')]));
+        mount(out, ...(r.packages.length ? r.packages.map(p => pkgRow(p, true)) : [h('p', { class: 'muted' }, '没找到。没留尾号的，可以在下面列表里按运单尾号认出自己那一行。')]));
       }, e.target) }, '找回')));
 
-  app.replaceChildren(
+  mount(app,
     h('h1', {}, `${b.code} · ${b.canteen}`),
     h('div', { class: 'sample-note' }, '示意：这一批的需求、包裹全部是编的样例。取件点分在几个村，demo 都当成这一批。'),
     h('div', { class: 'box' },
@@ -95,7 +95,7 @@ async function register() {
     } else msg = '识别服务未配置，请手动填写';
     confirmCard(photoIds, card, note.value.trim(), msg, !msg);
   }, next) }, '下一步');
-  app.replaceChildren(
+  mount(app,
     h('h1', {}, `登记包裹 · ${b.code}`),
     h('div', { class: 'sample-note' }, '示意：demo 只用编好的示意截图（samples/ 里的 s05 等），请不要传真实截图。'),
     h('p', {}, '传下单截图或物流截图，可以一次传几张。'),
@@ -114,13 +114,13 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
     const profile = { name: name.value.trim(), anonymous: anon.checked, tail: tail.value.trim() };
     const r = await api.register(slug, { photoIds, note: noteText, card: v, rawCard: fromModel ? card : null, ...profile, donorToken: store.tokens()[0] });
     store.addToken(r.donorToken); store.saveProfile(profile);
-    app.replaceChildren(h('h1', {}, '登记好了'),
+    mount(app, h('h1', {}, '登记好了'),
       r.warnings.map(w => h('div', { class: 'sample-note' }, w)),
       r.packages.map(p => pkgRow(p, true)),
       h('p', {}, '包裹到站、取件、清点、核对，这个页面都会更新。'),
       h('a', { class: 'btn', href: location.pathname }, '回到进度页'));
   }, ok) }, '确认');
-  app.replaceChildren(
+  mount(app,
     h('h1', {}, '看一眼对不对'),
     msg ? h('div', { class: 'sample-note' }, msg) : h('p', { class: 'small muted' }, '黄色的是没读准的，请核对。哪里不对点开改。'),
     ed.el,
