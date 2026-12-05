@@ -1,0 +1,820 @@
+// 长辈食堂物资工具 demo（示意）服务端：静态页面 + JSON 接口 + SQLite。零依赖，Node 22。
+'use strict';
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const D = require('./lib/domain');
+const vision = require('./lib/vision');
+const { open } = require('./lib/db');
+
+const PORT = +(process.env.PORT || 3110);
+const HOST = process.env.HOST || '127.0.0.1';
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+const BASE_URL = (process.env.PUBLIC_BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/$/, '');
+const CENTER_PASSWORD = process.env.CENTER_PASSWORD || '';
+const SECRET = process.env.DATA_SECRET || '';
+if (!CENTER_PASSWORD || !SECRET) { console.error('缺环境变量 CENTER_PASSWORD 或 DATA_SECRET'); process.exit(1); }
+
+const db = open(DATA_DIR, SECRET);
+const PUB = path.join(__dirname, 'public');
+const { httpErr } = D;
+const J = s => JSON.parse(s || 'null');
+const rid = (n = 18) => crypto.randomBytes(n).toString('base64url');
+
+// 首次启动放一家示意食堂
+if (!db.get('SELECT id FROM canteens LIMIT 1')) {
+  db.run('INSERT INTO canteens (name, short, village, address) VALUES (?,?,?,?)', '柳溪村长辈食堂', '柳溪', '柳溪村', '某某县某某镇柳溪村村委会');
+}
+
+// ---------- 小工具 ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png' };
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers });
+  res.end(body);
+}
+function json(res, status, obj) { send(res, status, JSON.stringify(obj), { 'Content-Type': 'application/json; charset=utf-8' }); }
+function readBody(req, limit = 6 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > limit) { reject(httpErr(413, '内容太大')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(httpErr(400, '请求格式不对')); } });
+    req.on('error', reject);
+  });
+}
+function cookies(req) { return Object.fromEntries((req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(x => x[0])); }
+function clientIp(req) {
+  const xff = req.headers['x-forwarded-for'];
+  return (xff ? String(xff).split(',')[0] : req.socket.remoteAddress || '').trim();
+}
+const buckets = new Map();
+function rateLimit(req, kind, max) {
+  const k = `${kind}:${clientIp(req)}`; const now = Date.now();
+  const b = (buckets.get(k) || []).filter(t => now - t < 3600e3);
+  if (b.length >= max) throw httpErr(429, '操作太频繁，请稍后再试');
+  b.push(now); buckets.set(k, b);
+}
+const str = (v, max = 200) => (v == null ? null : String(v).trim().slice(0, max) || null);
+const num = v => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
+
+// ---------- 身份 ----------
+function centerActor(req) {
+  const t = cookies(req).cs;
+  if (!t || !db.get('SELECT token FROM sessions WHERE token = ?', t)) return null;
+  return { role: '中心', id: null, name: '中心' };
+}
+function needCenter(req) { const a = centerActor(req); if (!a) throw httpErr(401, '请先登录'); return a; }
+function needVolunteer(req) {
+  const t = req.headers['x-token'];
+  const p = t && db.get(`SELECT * FROM people WHERE token = ? AND role = 'volunteer' AND revoked = 0`, String(t));
+  if (!p) throw httpErr(401, '这个链接已失效，请联系中心');
+  return { role: '志愿者', id: p.id, name: p.name, canteen_id: p.canteen_id };
+}
+function batchBySlug(slug) {
+  const b = db.get('SELECT * FROM batches WHERE slug = ?', slug);
+  if (!b) throw httpErr(404, '没有这一批');
+  return b;
+}
+function pkgById(id) { const p = db.get('SELECT * FROM packages WHERE id = ?', +id); if (!p) throw httpErr(404, '没有这个包裹'); return p; }
+
+// ---------- 照片 ----------
+function savePhoto(dataUrl, meta) {
+  const m = /^data:image\/jpeg;base64,(.+)$/.exec(String(dataUrl || ''));
+  if (!m) throw httpErr(400, '照片要先在手机上压缩成 JPEG');
+  const buf = Buffer.from(m[1], 'base64');
+  if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8) throw httpErr(400, '不是 JPEG 照片');
+  if (buf.length > 3 * 1024 * 1024) throw httpErr(413, '照片太大，请压缩后再传');
+  const file = rid(12) + '.jpg';
+  fs.writeFileSync(path.join(DATA_DIR, 'photos', file), buf);
+  const r = db.run('INSERT INTO photos (kind, file, batch_id, package_id, registration_id, uploader_role, uploader_id, uploaded_at) VALUES (?,?,?,?,?,?,?,?)',
+    meta.kind, file, meta.batch_id ?? null, meta.package_id ?? null, meta.registration_id ?? null, meta.role, meta.uid ?? null, db.now());
+  return Number(r.lastInsertRowid);
+}
+function photoPath(id) { const p = db.get('SELECT file FROM photos WHERE id = ?', +id); if (!p) throw httpErr(404, '没有这张照片'); return path.join(DATA_DIR, 'photos', p.file); }
+function canSeePhoto(req, ph) {
+  if (centerActor(req)) return true;
+  const t = req.headers['x-token'] || new URL(req.url, 'http://x').searchParams.get('t');
+  if (t) {
+    const v = db.get(`SELECT * FROM people WHERE token = ? AND role='volunteer' AND revoked = 0`, String(t));
+    if (v) {
+      if (ph.uploader_role === '志愿者' && ph.uploader_id === v.id) return true;
+      const pk = ph.package_id && db.get('SELECT canteen_id FROM packages WHERE id = ?', ph.package_id);
+      if (pk && pk.canteen_id === v.canteen_id) return true;
+    }
+  }
+  if (ph.is_public && ['goods', 'usage'].includes(ph.kind) && ph.package_id) {
+    const pk = db.get('SELECT status FROM packages WHERE id = ?', ph.package_id);
+    return pk && pk.status === '核对过';
+  }
+  return false;
+}
+
+// ---------- 包裹 ----------
+// 同一单只记一个包裹：完整运单号相同，或一边只有尾号、尾号相同
+// 只凭尾号认的，快递公司也要一样（两边都写了的话）
+function findSame(canteenId, w, code, place, courier) {
+  if (w) {
+    const t = D.tail4(w);
+    const cands = db.all('SELECT * FROM packages WHERE canteen_id = ? AND waybill IS NOT NULL', canteenId);
+    const sameCourier = p => !courier || !p.courier || p.courier.slice(0, 2) === courier.slice(0, 2);
+    const hit = cands.find(p => (!D.isTailOnly(w) && !D.isTailOnly(p.waybill) && p.waybill === w) ||
+      ((D.isTailOnly(w) || D.isTailOnly(p.waybill)) && D.tail4(p.waybill) === t && sameCourier(p)));
+    if (hit) return hit;
+  }
+  if (code && place) return db.get('SELECT * FROM packages WHERE canteen_id = ? AND pickup_code = ? AND pickup_place = ?', canteenId, code, place);
+  return null;
+}
+function openBatchFor(canteenId) {
+  const bs = db.all(`SELECT * FROM batches WHERE canteen_id = ? AND status = '进行中' ORDER BY published_at DESC`, canteenId);
+  if (!bs.length) return { batch_id: null, candidate: 1 };
+  return { batch_id: bs[0].id, candidate: bs.length > 1 ? 1 : 0 };
+}
+// 新信息并进已有包裹：只补空着的字段，到站信息一来就进「待取」
+function mergeInto(actor, p, info, source) {
+  const fields = ['courier', 'pickup_code', 'pickup_place', 'arrival_text', 'arrival_at', 'arrival_source', 'dest', 'piece'];
+  for (const f of fields) {
+    if (info[f] && !p[f]) { db.run(`UPDATE packages SET ${f} = ? WHERE id = ?`, info[f], p.id); db.audit(actor, 'package', p.id, f, null, info[f], '模型读出后人确认'); p[f] = info[f]; }
+  }
+  if (info.waybill && (!p.waybill || (D.isTailOnly(p.waybill) && !D.isTailOnly(info.waybill)))) {
+    db.run('UPDATE packages SET waybill = ? WHERE id = ?', info.waybill, p.id); db.audit(actor, 'package', p.id, 'waybill', p.waybill, info.waybill, '模型读出后人确认'); p.waybill = info.waybill;
+  }
+  if (p.status === '在路上' && (p.pickup_code || p.arrival_at || p.pickup_place)) D.advance(db, actor, p, '待取');
+}
+function cleanPkgInfo(x, uploadedAt, source) {
+  const arrival_text = str(x.arrival_text, 60);
+  return {
+    courier: str(x.courier, 30), waybill: str(x.waybill, 40), pickup_code: str(x.pickup_code, 30), pickup_place: str(x.pickup_place, 60),
+    arrival_text, arrival_at: D.parseArrival(arrival_text, uploadedAt), arrival_source: arrival_text ? source : null,
+    dest: str(x.dest, 60), piece: str(x.piece, 10),
+  };
+}
+function createPackage(actor, base, info, source, items = []) {
+  const now = db.now();
+  const arrived = !!(info.pickup_code || info.arrival_at || info.pickup_place);
+  const r = db.run(`INSERT INTO packages (batch_id, batch_candidate, canteen_id, registration_id, courier, waybill, pickup_code, pickup_place,
+    arrival_text, arrival_at, arrival_source, dest, piece, items, status, source, in_transit_at, waiting_at, created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  base.batch_id, base.candidate ? 1 : 0, base.canteen_id, base.registration_id ?? null, info.courier, info.waybill, info.pickup_code, info.pickup_place,
+  info.arrival_text, info.arrival_at, info.arrival_source, info.dest, info.piece, JSON.stringify(items),
+  arrived ? '待取' : '在路上', source, now, arrived ? now : null, now);
+  const id = Number(r.lastInsertRowid);
+  db.audit(actor, 'package', id, 'status', null, arrived ? '在路上→待取' : '在路上');
+  return pkgById(id);
+}
+
+// 志愿者、中心看到的包裹。取件码只在「待取」时给，已取以后哪里都不再显示
+function staffPackage(p, withPhone) {
+  const days = D.daysSince(p.arrival_at || p.waiting_at);
+  const reg = p.registration_id ? db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id) : null;
+  const o = {
+    id: p.id, batch_id: p.batch_id, batch_candidate: !!p.batch_candidate, courier: p.courier, waybill: p.waybill, tail: D.tail4(p.waybill),
+    tailOnly: D.isTailOnly(p.waybill),
+    pickup_code: p.status === '待取' ? p.pickup_code : null, pickup_place: p.pickup_place, arrival_text: p.arrival_text,
+    arrival_date: D.fmtDate(p.arrival_at), arrival_source: p.arrival_source, days: p.status === '待取' ? days : null,
+    dest: p.dest, piece: p.piece, items: J(p.items), status: p.status, flags: D.flagsOf(p), problem_note: p.problem_note, mismatch_note: p.mismatch_note,
+    source: p.source, steps: Object.fromEntries(D.STEPS.filter(s => p[D.STEP_COL[s]]).map(s => [s, D.fmtTime(p[D.STEP_COL[s]])])),
+    pickedDays: p.status === '已取' ? D.daysSince(p.picked_at) : null,
+  };
+  if (withPhone) {
+    o.who = reg ? D.displayName(reg) : null;
+    o.donor_name = reg ? reg.display_name : null;
+    o.registration_id = p.registration_id;
+  }
+  return o;
+}
+
+// ---------- 认捐候选 ----------
+function pledgeCandidates(p) {
+  if (!p.batch_id) return [];
+  const pledges = db.all('SELECT * FROM pledges WHERE batch_id = ? AND deleted = 0', p.batch_id);
+  const reg = p.registration_id ? db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id) : null;
+  const c = db.get('SELECT items FROM counts WHERE package_id = ?', p.id);
+  const names = [...J(p.items), ...(c ? J(c.items) : [])].map(i => i.name).filter(Boolean);
+  const out = [];
+  for (const pl of pledges) {
+    let score = 0; const why = [];
+    if (reg && reg.display_name && pl.donor_name && reg.display_name === pl.donor_name) { score += 2; why.push('称呼一样'); }
+    if (names.some(n => pl.item && (n.includes(pl.item) || pl.item.includes(n) || sharesKeyChar(n, pl.item)))) { score += 1; why.push('物品像'); }
+    if (score) out.push({ id: pl.id, donor: pl.donor_name, item: pl.item, qty: pl.qty, unit: pl.unit, spec: pl.spec, score, why: why.join('、') });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 5);
+}
+function sharesKeyChar(a, b) { return ['油', '米', '蛋', '面', '盐'].some(k => a.includes(k) && b.includes(k)); }
+
+// ---------- 清点：和登记对不上要选原因 ----------
+function itemMismatch(expected, it) {
+  if (!expected.length) return false;
+  const e = expected.find(x => x.name && it.name && (x.name.includes(it.name) || it.name.includes(x.name)));
+  if (!e) return true;
+  if (e.qty == null || e.qty === '') return false;
+  return Number(e.qty) !== Number(it.qty);
+}
+
+// ---------- 中心清单 ----------
+function lists() {
+  const all = db.all(`SELECT * FROM packages ORDER BY id`);
+  const vols = Object.fromEntries(db.all(`SELECT * FROM people WHERE role='volunteer' AND revoked = 0`).map(v => [v.canteen_id, v]));
+  const canteens = Object.fromEntries(db.all('SELECT * FROM canteens').map(c => [c.id, c]));
+  const noPickup = all.filter(p => p.status === '待取' && D.daysSince(p.arrival_at || p.waiting_at) >= 3)
+    .map(p => {
+      const v = vols[p.canteen_id]; const days = D.daysSince(p.arrival_at || p.waiting_at);
+      const samePlace = all.filter(x => x.status === '待取' && x.canteen_id === p.canteen_id && x.pickup_place === p.pickup_place).length;
+      return {
+        ...staffPackage(p, true), days, volunteer: v ? { name: v.name, phone: db.dec(v.phone_enc) } : null,
+        reminder: v ? D.pickupReminder(v.name, canteens[p.canteen_id], p.pickup_place || '取件点', samePlace, days, `${BASE_URL}/v/${v.token}`) : null,
+      };
+    }).sort((a, b) => b.days - a.days);
+  const unclaimed = all.filter(p => p.flag_unclaimed).map(p => ({ ...staffPackage(p, true), candidates: pledgeCandidates(p) }));
+  const mismatch = all.filter(p => p.flag_mismatch || p.flag_problem).map(p => {
+    const c = db.get('SELECT * FROM counts WHERE package_id = ?', p.id);
+    return { ...staffPackage(p, true), counted: c ? J(c.items) : null, photos: photosOf(p.id, true) };
+  });
+  return { noPickup, unclaimed, mismatch };
+}
+function photosOf(pkgId, includeLabel) {
+  return db.all('SELECT id, kind, is_public FROM photos WHERE package_id = ? ORDER BY id', pkgId)
+    .filter(x => includeLabel || x.kind !== 'label').map(x => ({ id: x.id, kind: x.kind, is_public: !!x.is_public, url: `/photo/${x.id}` }));
+}
+
+// ---------- 路由 ----------
+const routes = [];
+const on = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fn });
+
+// 公开：捐赠人
+on('GET', '/api/pub/batch/:slug', (req, { slug }) => {
+  const b = batchBySlug(slug);
+  const cn = db.get('SELECT name FROM canteens WHERE id = ?', b.canteen_id);
+  const s = D.summarize(db, b);
+  const pk = db.all('SELECT * FROM packages WHERE batch_id = ? ORDER BY id DESC', b.id);
+  return {
+    code: b.code, canteen: cn.name, round: b.round, pledgeStatus: b.pledge_status, arriveWindow: b.arrive_window, deadline: b.deadline,
+    beneficiaries: b.beneficiaries,
+    demand: s.lines.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, pledged: l.pledged, arrived: l.arrived, otherUnits: l.otherUnits.map(o => ({ qty: o.qty, unit: o.unit, spec: o.spec, item: o.item })) })),
+    packages: pk.filter(p => !p.flag_unclaimed).map(p => D.publicPackage(db, p)),
+    unclaimed: pk.filter(p => p.flag_unclaimed).map(p => D.publicPackage(db, p)),
+    recognizer: vision.configured(),
+  };
+});
+on('POST', '/api/pub/batch/:slug/photo', async (req, { slug }, body) => {
+  const b = batchBySlug(slug); rateLimit(req, 'photo', 60);
+  return { photoId: savePhoto(body.image, { kind: 'screenshot', batch_id: b.id, role: centerActor(req) ? '中心' : '捐赠人' }) };
+});
+on('POST', '/api/pub/batch/:slug/recognize', async (req, { slug }, body) => {
+  const b = batchBySlug(slug);
+  const ids = (body.photoIds || []).slice(0, 4).map(Number);
+  for (const id of ids) { const ph = db.get('SELECT batch_id, registration_id FROM photos WHERE id = ?', id); if (!ph || ph.batch_id !== b.id || ph.registration_id) throw httpErr(403, '照片不对'); }
+  rateLimit(req, 'recognize', 30);
+  return recognizeMany('shot', ids, str(body.text, 300));
+});
+async function recognizeMany(kind, ids, text) {
+  if (!vision.configured()) throw httpErr(503, vision.NOT_CONFIGURED);
+  const merged = { packages: [], items: [], uncertain: [], unreadable: [] }; let ms = 0; let model;
+  for (const [n, id] of (ids.length ? ids : [null]).entries()) {
+    const r = await vision.call(kind, { imagePath: id ? photoPath(id) : null, text: n === 0 ? text : null });
+    const po = merged.packages.length, io = merged.items.length;
+    merged.packages.push(...r.result.packages);
+    merged.items.push(...r.result.items.map(i => ({ ...i, pkg: i.pkg == null ? null : i.pkg + po })));
+    merged.uncertain.push(...r.result.uncertain.map(u => u.replace(/^(packages|items)\.(\d+)/, (_, g, i) => `${g}.${+i + (g === 'packages' ? po : io)}`)));
+    merged.unreadable.push(...r.result.unreadable); ms += r.ms; model = r.model;
+  }
+  return { card: merged, model, ms };
+}
+on('POST', '/api/pub/batch/:slug/register', (req, { slug }, body) => {
+  const b = batchBySlug(slug);
+  rateLimit(req, 'register', 30);
+  const center = centerActor(req);
+  const card = body.card || {};
+  const pkgsIn = (card.packages || []).slice(0, 6);
+  const itemsIn = (card.items || []).slice(0, 20).map(i => ({ name: str(i.name, 40), qty: str(i.qty, 10), unit: str(i.unit, 10), spec: str(i.spec, 30), pkg: i.pkg == null || i.pkg === '' ? null : +i.pkg }));
+  if (!pkgsIn.length) throw httpErr(400, '至少要有一个包裹');
+  for (const p of pkgsIn) if (!str(p.waybill) && !str(p.pickup_code)) throw httpErr(400, '每个包裹至少要有运单号或取件码');
+  const tail = str(body.tail, 4);
+  if (tail && !/^\d{4}$/.test(tail)) throw httpErr(400, '手机尾号是 4 位数字');
+  const token = /^[\w-]{16,40}$/.test(body.donorToken || '') ? body.donorToken : rid();
+  const actor = center ? { role: '中心', name: '中心转入' } : { role: '捐赠人', name: body.anonymous ? D.ANON : str(body.name, 20) };
+  const photoIds = (body.photoIds || []).map(Number);
+  const out = db.tx(() => {
+    const cn = db.get('SELECT * FROM canteens WHERE id = ?', b.canteen_id);
+    const r = db.run(`INSERT INTO registrations (batch_id, display_name, anonymous, tail_hmac, tail_enc, note, card_raw, card_final, source, donor_token, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`, b.id, body.anonymous ? null : str(body.name, 20), body.anonymous ? 1 : 0,
+    tail ? db.hmac(`${b.id}:${tail}`) : null, db.enc(tail), str(body.note, 300), body.rawCard ? JSON.stringify(body.rawCard).slice(0, 20000) : null,
+    JSON.stringify({ packages: pkgsIn, items: itemsIn }), center ? '中心转入' : '捐赠人自己', token, db.now());
+    const regId = Number(r.lastInsertRowid);
+    db.audit(actor, 'registration', regId, 'create', null, `${pkgsIn.length} 个包裹`, body.rawCard ? '模型读出后人确认' : '人填');
+    for (const id of photoIds) db.run('UPDATE photos SET registration_id = ? WHERE id = ? AND batch_id = ? AND registration_id IS NULL', regId, id, b.id);
+    const created = []; const warnings = [];
+    pkgsIn.forEach((x, i) => {
+      const info = cleanPkgInfo(x, new Date(), center ? '中心转入的截图' : '捐赠人截图');
+      const items = itemsIn.filter(it => it.pkg === i || (pkgsIn.length === 1 && it.pkg == null)).map(({ pkg, ...rest }) => rest);
+      if (info.dest && !info.dest.includes(cn.village)) warnings.push(`截图上的收货地「${info.dest}」不是${cn.name}，中心会再核对`);
+      let p = findSame(b.canteen_id, info.waybill, info.pickup_code, info.pickup_place, info.courier);
+      if (p) {
+        mergeInto(actor, p, info, 'registration');
+        if (!p.registration_id) { db.run('UPDATE packages SET registration_id = ?, items = ? WHERE id = ?', regId, JSON.stringify(items), p.id); db.audit(actor, 'package', p.id, 'registration_id', null, regId); }
+        if (p.flag_unclaimed) D.setFlag(db, actor, p, '待认领', false);
+        p = pkgById(p.id);
+      } else {
+        p = createPackage(actor, { batch_id: b.id, candidate: info.dest && !info.dest.includes(cn.village) ? 1 : 0, canteen_id: b.canteen_id, registration_id: regId }, info, center ? '中心转入' : '捐赠人截图', items);
+      }
+      for (const id of photoIds) db.run('UPDATE photos SET package_id = COALESCE(package_id, ?) WHERE id = ? AND registration_id = ?', p.id, id, regId);
+      created.push(p);
+    });
+    return { created, warnings };
+  });
+  return { donorToken: token, packages: out.created.map(p => D.publicPackage(db, p)), warnings: out.warnings };
+});
+function donorView(regs) {
+  const out = [];
+  for (const r of regs) {
+    for (const p of db.all('SELECT * FROM packages WHERE registration_id = ?', r.id)) {
+      out.push({ ...D.publicPackage(db, p), receipt: D.receiptText(db, p, BASE_URL) });
+    }
+  }
+  return out;
+}
+on('POST', '/api/pub/batch/:slug/mine', (req, { slug }, body) => {
+  const b = batchBySlug(slug);
+  const tokens = (body.tokens || []).slice(0, 20).map(String);
+  if (!tokens.length) return { packages: [] };
+  const regs = db.all(`SELECT * FROM registrations WHERE batch_id = ? AND donor_token IN (${tokens.map(() => '?').join(',')})`, b.id, ...tokens);
+  return { packages: donorView(regs) };
+});
+on('POST', '/api/pub/batch/:slug/recover', (req, { slug }, body) => {
+  const b = batchBySlug(slug); rateLimit(req, 'recover', 20);
+  const tail = str(body.tail, 4);
+  if (!tail || !/^\d{4}$/.test(tail)) throw httpErr(400, '请输入 4 位手机尾号');
+  const regs = db.all('SELECT * FROM registrations WHERE batch_id = ? AND tail_hmac = ?', b.id, db.hmac(`${b.id}:${tail}`));
+  return { packages: donorView(regs) };
+});
+
+// 志愿者
+on('GET', '/api/vol/me', req => {
+  const v = needVolunteer(req);
+  const cn = db.get('SELECT name, village FROM canteens WHERE id = ?', v.canteen_id);
+  const c = n => db.get(`SELECT COUNT(*) n FROM packages WHERE canteen_id = ? AND ${n}`, v.canteen_id).n;
+  return {
+    name: v.name, canteen: cn.name, recognizer: vision.configured(),
+    toPick: c(`status = '待取'`), toCount: c(`status = '已取'`),
+  };
+});
+on('GET', '/api/vol/pickups', req => {
+  const v = needVolunteer(req);
+  const pk = db.all(`SELECT * FROM packages WHERE canteen_id = ? AND status = '待取' ORDER BY arrival_at`, v.canteen_id).map(p => staffPackage(p, false));
+  const groups = {};
+  for (const p of pk) { const k = p.pickup_place || '取件点没写'; (groups[k] ||= []).push(p); }
+  return { groups: Object.entries(groups).map(([place, items]) => ({ place, items, oldestDays: Math.max(...items.map(i => i.days ?? 0)) })).sort((a, b) => b.oldestDays - a.oldestDays) };
+});
+on('POST', '/api/vol/pkg/:id/picked', (req, { id }) => {
+  const v = needVolunteer(req); const p = pkgById(id);
+  if (p.canteen_id !== v.canteen_id) throw httpErr(403, '不是这家食堂的包裹');
+  if (p.status !== '待取') throw httpErr(409, `这个包裹现在是「${p.status}」`);
+  db.tx(() => { D.advance(db, v, p, '已取'); db.run('UPDATE packages SET picked_by = ? WHERE id = ?', v.id, p.id); });
+  return { ok: true, status: '已取' };
+});
+on('POST', '/api/vol/pkg/:id/notfound', (req, { id }, body) => {
+  const v = needVolunteer(req); const p = pkgById(id);
+  if (p.canteen_id !== v.canteen_id) throw httpErr(403, '不是这家食堂的包裹');
+  D.setFlag(db, v, p, '有问题', true, `驿站没找到${body.note ? '：' + str(body.note, 200) : ''}`);
+  return { ok: true };
+});
+on('POST', '/api/vol/photo', (req, params, body) => {
+  const v = needVolunteer(req);
+  const kind = ['sms', 'label', 'goods', 'usage'].includes(body.kind) ? body.kind : null;
+  if (!kind) throw httpErr(400, '照片种类不对');
+  let pkgId = null;
+  if (body.packageId) { const p = pkgById(body.packageId); if (p.canteen_id !== v.canteen_id) throw httpErr(403, '不是这家食堂的包裹'); pkgId = p.id; }
+  return { photoId: savePhoto(body.image, { kind, package_id: pkgId, role: '志愿者', uid: v.id }) };
+});
+on('POST', '/api/vol/recognize', async (req, params, body) => {
+  const v = needVolunteer(req);
+  const ph = db.get('SELECT * FROM photos WHERE id = ?', +body.photoId);
+  if (!ph || ph.uploader_role !== '志愿者' || ph.uploader_id !== v.id) throw httpErr(403, '照片不对');
+  rateLimit(req, 'recognize', 60);
+  return recognizeMany(ph.kind === 'label' ? 'label' : 'shot', [ph.id], null);
+});
+// 取件短信进来的包裹：对上登记就并进去，对不上记成「待认领」
+on('POST', '/api/vol/sms', (req, params, body) => {
+  const v = needVolunteer(req);
+  const list = (body.packages || []).slice(0, 6);
+  if (!list.length) throw httpErr(400, '至少要有一个包裹');
+  const ob = openBatchFor(v.canteen_id);
+  return db.tx(() => list.map(x => {
+    const info = cleanPkgInfo(x, new Date(), '取件短信');
+    if (!info.pickup_code && !info.arrival_at && !info.pickup_place) throw httpErr(400, '取件短信至少要有取件码、取件点或到站时间');
+    let p = findSame(v.canteen_id, info.waybill, info.pickup_code, info.pickup_place, info.courier);
+    if (p) { mergeInto(v, p, info, 'sms'); return { id: p.id, merged: true }; }
+    p = createPackage(v, { ...ob, canteen_id: v.canteen_id }, info, '取件短信');
+    D.setFlag(db, v, p, '待认领', true);
+    if (body.photoId) db.run('UPDATE photos SET package_id = COALESCE(package_id, ?) WHERE id = ? AND uploader_id = ?', p.id, +body.photoId, v.id);
+    return { id: p.id, merged: false };
+  }));
+});
+// 驿站里单上没有的件：拍面单，查一遍，对不上就是「待认领」，直接算已取
+on('POST', '/api/vol/extra', (req, params, body) => {
+  const v = needVolunteer(req);
+  const info = cleanPkgInfo(body, new Date(), '志愿者在驿站拍的面单');
+  if (!info.waybill) throw httpErr(400, '请填运单号');
+  return db.tx(() => {
+    let p = findSame(v.canteen_id, info.waybill, null, null, info.courier);
+    if (!p) {
+      p = createPackage(v, { ...openBatchFor(v.canteen_id), canteen_id: v.canteen_id }, { ...info, pickup_place: info.pickup_place || str(body.place, 60) || '驿站' }, '志愿者在驿站拍的面单');
+      D.setFlag(db, v, p, '待认领', true);
+    } else mergeInto(v, p, info, 'label');
+    if (p.status === '在路上') D.advance(db, v, p, '待取');
+    if (p.status === '待取') { D.advance(db, v, p, '已取'); db.run('UPDATE packages SET picked_by = ? WHERE id = ?', v.id, p.id); }
+    if (body.photoId) db.run(`UPDATE photos SET package_id = ? WHERE id = ? AND uploader_id = ? AND kind = 'label'`, p.id, +body.photoId, v.id);
+    return { id: p.id };
+  });
+});
+on('GET', '/api/vol/trip', req => {
+  const v = needVolunteer(req);
+  const pk = db.all(`SELECT * FROM packages WHERE canteen_id = ? AND status = '已取' ORDER BY picked_at`, v.canteen_id);
+  return {
+    reasons: D.REASONS,
+    packages: pk.map(p => {
+      const c = db.get('SELECT * FROM counts WHERE package_id = ?', p.id);
+      const reg = p.registration_id && db.get('SELECT card_final FROM registrations WHERE id = ?', p.registration_id);
+      const unassigned = reg ? J(reg.card_final).items.filter(i => i.pkg == null).map(i => i.name) : [];
+      return { ...staffPackage(p, false), suggestNames: unassigned, count: c ? { items: J(c.items), submitted: D.fmtTime(c.submitted_at), waybill_match: c.waybill_match } : null };
+    }),
+  };
+});
+on('POST', '/api/vol/pkg/:id/count-start', (req, { id }) => {
+  const v = needVolunteer(req); const p = pkgById(id);
+  if (p.canteen_id !== v.canteen_id) throw httpErr(403, '不是这家食堂的包裹');
+  db.run('INSERT INTO count_starts (package_id, volunteer_id, at) VALUES (?,?,?)', p.id, v.id, db.now());
+  return { ok: true };
+});
+on('POST', '/api/vol/pkg/:id/count', (req, { id }, body) => {
+  const v = needVolunteer(req); const p = pkgById(id);
+  if (p.canteen_id !== v.canteen_id) throw httpErr(403, '不是这家食堂的包裹');
+  if (p.status !== '已取') throw httpErr(409, `这个包裹现在是「${p.status}」，不能再改清点`);
+  const goods = (body.goodsPhotoIds || []).map(Number);
+  const okPhotos = goods.filter(gid => { const ph = db.get('SELECT * FROM photos WHERE id = ?', gid); return ph && ph.kind === 'goods' && ph.uploader_id === v.id; });
+  if (!okPhotos.length) throw httpErr(400, '至少拍一张拆开后的物资照片');
+  const expected = J(p.items);
+  const items = (body.items || []).slice(0, 30).map(i => ({
+    name: str(i.name, 40), qty: num(i.qty), unit: str(i.unit, 10), spec: str(i.spec, 30),
+    reason: D.REASONS.includes(i.reason) ? i.reason : null, reasonNote: str(i.reasonNote, 200),
+  }));
+  if (!items.length) throw httpErr(400, '至少填一项');
+  items.forEach((it, i) => {
+    if (!it.name) throw httpErr(400, `第 ${i + 1} 项没写品名`);
+    if (it.qty == null || it.qty < 0) throw httpErr(400, `第 ${i + 1} 项「${it.name}」的数量要自己数了填`);
+    it.mismatch = itemMismatch(expected, it);
+    if (it.mismatch && !it.reason) throw httpErr(400, `第 ${i + 1} 项「${it.name}」和登记的不一样，请选一个原因`);
+    if (it.reason === '其他' && !it.reasonNote) throw httpErr(400, `第 ${i + 1} 项选了「其他」，请写一句说明`);
+  });
+  // 登记里有、清点里没填的，也算对不上
+  const missing = expected.filter(e => e.name && !items.some(it => it.name && (e.name.includes(it.name) || it.name.includes(e.name))));
+  if (missing.length) throw httpErr(400, `登记里有「${missing.map(m => m.name).join('、')}」，请也填一行（没有就填 0 并选原因）`);
+  const labelId = body.labelPhotoId ? +body.labelPhotoId : null;
+  const waybillRead = str(body.waybillRead, 40);
+  const match = waybillRead ? (D.tail4(waybillRead) === D.tail4(p.waybill) && (D.isTailOnly(p.waybill) || D.isTailOnly(waybillRead) || waybillRead === p.waybill) ? 1 : 0) : null;
+  const start = db.get('SELECT MAX(at) at FROM count_starts WHERE package_id = ? AND volunteer_id = ?', p.id, v.id);
+  db.tx(() => {
+    const prev = db.get('SELECT * FROM counts WHERE package_id = ?', p.id);
+    if (prev) db.run('UPDATE counts SET items = ?, label_photo_id = ?, waybill_read = ?, waybill_match = ?, started_at = ?, submitted_at = ? WHERE id = ?',
+      JSON.stringify(items), labelId, waybillRead, match, start?.at ?? null, db.now(), prev.id);
+    else db.run('INSERT INTO counts (package_id, volunteer_id, items, label_photo_id, waybill_read, waybill_match, started_at, submitted_at) VALUES (?,?,?,?,?,?,?,?)',
+      p.id, v.id, JSON.stringify(items), labelId, waybillRead, match, start?.at ?? null, db.now());
+    db.audit(v, 'count', p.id, 'items', prev ? prev.items : null, JSON.stringify(items));
+    for (const gid of okPhotos) db.run('UPDATE photos SET package_id = ? WHERE id = ?', p.id, gid);
+    if (labelId) db.run(`UPDATE photos SET package_id = ? WHERE id = ? AND uploader_id = ? AND kind = 'label'`, p.id, labelId, v.id);
+  });
+  return { ok: true, mismatch: items.some(i => i.mismatch), waybillMatch: match };
+});
+on('POST', '/api/vol/trip/confirm', (req, params, body) => {
+  const v = needVolunteer(req);
+  const name = str(body.confirmerName, 20);
+  if (!name) throw httpErr(400, '请食堂的人写一下称呼');
+  const pk = db.all(`SELECT p.* FROM packages p JOIN counts c ON c.package_id = p.id WHERE p.canteen_id = ? AND p.status = '已取' AND c.trip_id IS NULL`, v.canteen_id);
+  if (!pk.length) throw httpErr(400, '这趟还没有清点完的包裹');
+  const dissent = {};
+  for (const [k, txt] of Object.entries(body.dissent || {})) if (str(txt)) dissent[+k] = str(txt, 200);
+  const actor = { ...v, name: `${v.name}（食堂确认：${name}）` };
+  return db.tx(() => {
+    const r = db.run('INSERT INTO trips (canteen_id, volunteer_id, confirmer_name, confirmed_at, dissent) VALUES (?,?,?,?,?)', v.canteen_id, v.id, name, db.now(), JSON.stringify(dissent));
+    const tripId = Number(r.lastInsertRowid);
+    for (const p of pk) {
+      db.run('UPDATE counts SET trip_id = ? WHERE package_id = ?', tripId, p.id);
+      D.advance(db, actor, p, '已清点');
+      const items = J(db.get('SELECT items FROM counts WHERE package_id = ?', p.id).items);
+      const bad = items.filter(i => i.mismatch);
+      const notes = bad.map(i => `${i.name}：${i.reason}${i.reasonNote ? '（' + i.reasonNote + '）' : ''}`);
+      if (dissent[p.id]) notes.push(`食堂有不同意见：${dissent[p.id]}`);
+      if (notes.length) D.setFlag(db, actor, p, '数量对不上', true, notes.join('；'));
+    }
+    return { tripId, packages: pk.length };
+  });
+});
+
+// 中心
+on('POST', '/api/center/login', (req, params, body) => {
+  rateLimit(req, 'login', 20);
+  const a = Buffer.from(String(body.password || '')); const b = Buffer.from(CENTER_PASSWORD);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw httpErr(401, '密码不对');
+  const t = rid(24);
+  db.run('INSERT INTO sessions (token, created_at) VALUES (?,?)', t, db.now());
+  db.audit({ role: '中心', name: '中心' }, 'session', null, 'login', null, null);
+  return { ok: true, _cookie: `cs=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000` };
+});
+on('POST', '/api/center/logout', req => { const t = cookies(req).cs; if (t) db.run('DELETE FROM sessions WHERE token = ?', t); return { ok: true, _cookie: 'cs=; Path=/; Max-Age=0' }; });
+on('GET', '/api/center/me', req => ({ ok: !!centerActor(req), recognizer: vision.configured(), model: vision.model(), baseUrl: BASE_URL }));
+on('GET', '/api/center/canteens', req => {
+  needCenter(req);
+  return db.all('SELECT * FROM canteens').map(c => ({
+    id: c.id, name: c.name, short: c.short, village: c.village, address: c.address, phone: db.dec(c.phone_enc), conversions: J(c.conversions),
+    volunteers: db.all(`SELECT * FROM people WHERE role='volunteer' AND canteen_id = ? AND revoked = 0`, c.id)
+      .map(v => ({ id: v.id, name: v.name, phone: db.dec(v.phone_enc), link: `${BASE_URL}/v/${v.token}` })),
+  }));
+});
+on('POST', '/api/center/volunteers', (req, params, body) => {
+  const a = needCenter(req);
+  const cn = db.get('SELECT * FROM canteens WHERE id = ?', +body.canteenId); if (!cn) throw httpErr(404, '没有这家食堂');
+  const name = str(body.name, 20); if (!name) throw httpErr(400, '请填称呼');
+  const phone = str(body.phone, 20); if (phone && !/^1\d{10}$/.test(phone)) throw httpErr(400, '手机号是 11 位数字');
+  const token = rid(18);
+  return db.tx(() => {
+    for (const old of db.all(`SELECT id FROM people WHERE role='volunteer' AND canteen_id = ? AND revoked = 0`, cn.id)) {
+      db.run('UPDATE people SET revoked = 1 WHERE id = ?', old.id); db.audit(a, 'person', old.id, 'revoked', 0, 1);
+    }
+    const r = db.run(`INSERT INTO people (role, name, phone_enc, canteen_id, token, created_at) VALUES ('volunteer',?,?,?,?,?)`, name, db.enc(phone), cn.id, token, db.now());
+    db.audit(a, 'person', Number(r.lastInsertRowid), 'create', null, name);
+    return { id: Number(r.lastInsertRowid), link: `${BASE_URL}/v/${token}` };
+  });
+});
+on('GET', '/api/center/overview', req => {
+  needCenter(req);
+  const L = lists();
+  const rows = db.all('SELECT * FROM batches ORDER BY published_at DESC').map(b => {
+    const cn = db.get('SELECT name FROM canteens WHERE id = ?', b.canteen_id);
+    const s = D.summarize(db, b);
+    const pk = db.all('SELECT * FROM packages WHERE batch_id = ?', b.id);
+    const n = st => pk.filter(p => D.STEPS.indexOf(p.status) >= D.STEPS.indexOf(st)).length;
+    const inB = arr => arr.filter(x => x.batch_id === b.id).length;
+    return {
+      id: b.id, code: b.code, slug: b.slug, canteen: cn.name, round: b.round, pledgeStatus: b.pledge_status, status: b.status,
+      demand: s.lines.map(l => `${l.name} ${l.qty}${l.unit}`).join('、'),
+      pledged: s.lines.map(l => `${l.name} ${l.pledged}${l.unit}${l.otherUnits.length ? ` + ${l.otherUnits.length} 条单位不同` : ''}`).join('、'),
+      packages: pk.length, waiting: pk.filter(p => p.status === '待取').length, picked: n('已取'), counted: n('已清点'), verified: n('核对过'),
+      pickedNotCounted: pk.filter(p => p.status === '已取' && D.daysSince(p.picked_at) >= 2).length,
+      lists: { noPickup: inB(L.noPickup), unclaimed: inB(L.unclaimed), mismatch: inB(L.mismatch) },
+    };
+  });
+  const unassigned = db.all('SELECT COUNT(*) n FROM packages WHERE batch_id IS NULL')[0].n;
+  return { batches: rows, unassignedPackages: unassigned, lists: { noPickup: L.noPickup.length, unclaimed: L.unclaimed.length, mismatch: L.mismatch.length }, recognizer: vision.configured() };
+});
+on('POST', '/api/center/batches', (req, params, body) => {
+  const a = needCenter(req);
+  const cn = db.get('SELECT * FROM canteens WHERE id = ?', +body.canteenId); if (!cn) throw httpErr(404, '没有这家食堂');
+  const date = str(body.collectDate, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw httpErr(400, '筹集日期格式是 2026-12-01');
+  const demand = (body.demand || []).map(d => ({ name: str(d.name, 20), qty: num(d.qty), unit: str(d.unit, 10), spec: str(d.spec, 30) })).filter(d => d.name);
+  if (!demand.length) throw httpErr(400, '至少填一样需要的物资');
+  for (const d of demand) if (d.qty == null || !d.unit) throw httpErr(400, `「${d.name}」要填数量和单位`);
+  const code = `${cn.short}${date.slice(5, 7)}${date.slice(8, 10)}`;
+  const slug = rid(6);
+  return db.tx(() => {
+    const r = db.run(`INSERT INTO batches (slug, code, canteen_id, collect_date, beneficiaries, demand, arrive_window, deadline, published_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+      slug, code, cn.id, date, str(body.beneficiaries, 10), JSON.stringify(demand), str(body.arriveWindow, 60), str(body.deadline, 20), db.now());
+    const id = Number(r.lastInsertRowid);
+    db.audit(a, 'batch', id, 'create', null, code);
+    const b = db.get('SELECT * FROM batches WHERE id = ?', id);
+    db.run('INSERT INTO drafts (batch_id, kind, text, created_at) VALUES (?,?,?,?)', id, '筹物通知', D.noticeDraft(b, cn, BASE_URL), db.now());
+    return { id, code, link: `${BASE_URL}/b/${slug}` };
+  });
+});
+on('GET', '/api/center/batch/:id', (req, { id }) => {
+  needCenter(req);
+  const b = db.get('SELECT * FROM batches WHERE id = ?', +id); if (!b) throw httpErr(404, '没有这一批');
+  const cn = db.get('SELECT * FROM canteens WHERE id = ?', b.canteen_id);
+  const s = D.summarize(db, b);
+  const convs = J(cn.conversions);
+  for (const L of s.lines) for (const o of L.otherUnits) {
+    const c = convs.find(c => c.from === o.unit && c.to === L.unit);
+    if (c) o.suggest = { n: c.n, result: o.qty * c.n, text: `按 1 ${c.from} = ${c.n} ${c.to}，是 ${o.qty * c.n} ${c.to}` };
+  }
+  return {
+    batch: { ...b, demand: J(b.demand), canteen: cn.name, link: `${BASE_URL}/b/${b.slug}` },
+    summary: s,
+    pledges: db.all('SELECT * FROM pledges WHERE batch_id = ? AND deleted = 0 ORDER BY id', b.id).map(p => ({ ...p, uncertain: J(p.uncertain) })),
+    packages: db.all('SELECT * FROM packages WHERE batch_id = ? OR (batch_id IS NULL AND canteen_id = ?) ORDER BY id', b.id, b.canteen_id).map(p => staffPackage(p, true)),
+    drafts: db.all('SELECT * FROM drafts WHERE batch_id = ? ORDER BY id DESC', b.id),
+  };
+});
+// 导入接龙：表格按表头读，不经模型；群里的文字交模型读成认捐行。都先给中心看，确认后才算数
+on('POST', '/api/center/batch/:id/import/preview', async (req, { id }, body) => {
+  needCenter(req);
+  const b = db.get('SELECT * FROM batches WHERE id = ?', +id); if (!b) throw httpErr(404, '没有这一批');
+  const cn = db.get('SELECT * FROM canteens WHERE id = ?', b.canteen_id);
+  const demand = J(b.demand);
+  const text = String(body.text || '').slice(0, 50000);
+  if (!text.trim()) throw httpErr(400, '先粘贴内容');
+  if (D.looksLikeTable(text)) {
+    const groups = D.parseSheet(text);
+    const existing = db.all(`SELECT * FROM pledges WHERE batch_id = ? AND source = 'table' AND deleted = 0`, b.id);
+    return {
+      kind: 'table',
+      groups: groups.map(g => {
+        const matches = g.canteen.includes(cn.village) || cn.name.includes(g.canteen);
+        const keys = new Set(g.rows.map(r => r.key));
+        const rows = g.rows.map(r => {
+          const old = existing.find(e => e.row_key === r.key);
+          const di = D.matchDemand(r.item, demand);
+          return { ...r, demand_idx: di, change: !old ? '新增' : old.qty_raw === r.qty_raw ? '已导入' : '改动', oldId: old?.id ?? null, oldQty: old?.qty_raw ?? null };
+        });
+        const removed = matches ? existing.filter(e => e.row_key && e.row_key.startsWith(`${g.canteen}|${g.date}|`) && !keys.has(e.row_key)).map(e => ({ id: e.id, donor: e.donor_name, item: e.item, qty_raw: e.qty_raw })) : [];
+        const sum = g.rows.reduce((s, r) => s + (r.qty || 0), 0);
+        const newDemand = [...new Map(g.rows.filter(r => D.matchDemand(r.item, demand) == null && r.demand.qty != null).map(r => [r.item, r.demand])).values()];
+        return {
+          canteen: g.canteen, date: g.date, matchesBatch: matches, rows, removed, computedTotal: sum, tableTotals: g.tableTotals,
+          totalWarning: g.tableTotals.length && g.tableTotals.some(t => Number(t) !== sum) ? `表格里「已填数量合计」写的是 ${g.tableTotals.join('、')}，系统自己加出来是 ${sum}` : null,
+          newDemand,
+        };
+      }),
+    };
+  }
+  // 群里的文字
+  if (!vision.configured()) return { kind: 'chat', error: vision.NOT_CONFIGURED, rows: [] };
+  const r = await vision.call('pledge', { text });
+  return {
+    kind: 'chat', model: r.model, ms: r.ms,
+    rows: r.result.pledges.map((p, i) => {
+      const unc = r.result.uncertain.filter(u => u.startsWith(`pledges.${i}.`)).map(u => u.split('.')[2]);
+      const q = D.parseQty(p.qty);
+      return { donor: p.donor, item: p.item, qty_raw: [p.qty, p.unit, p.spec ? `（${p.spec}）` : ''].filter(Boolean).join(''), qty: q.qty ?? D.cnNum(p.qty || ''), unit: p.unit, spec: p.spec, delivery: p.delivery, uncertain: unc, demand_idx: D.matchDemand(p.item, demand), change: '新增' };
+    }),
+  };
+});
+on('POST', '/api/center/batch/:id/import/commit', (req, { id }, body) => {
+  const a = needCenter(req);
+  const b = db.get('SELECT * FROM batches WHERE id = ?', +id); if (!b) throw httpErr(404, '没有这一批');
+  const source = body.source === 'table' ? 'table' : 'chat';
+  const how = source === 'chat' ? '模型读出后人确认' : '人填';
+  return db.tx(() => {
+    const demand = J(b.demand);
+    for (const d of (body.newDemand || [])) {
+      const name = str(d.name, 20); const q = num(d.qty); const unit = str(d.unit, 10);
+      if (name && q != null && unit && D.matchDemand(name, demand) == null) { demand.push({ name, qty: q, unit, spec: null }); db.audit(a, 'batch', b.id, 'demand+', null, `${name} ${q}${unit}`); }
+    }
+    db.run('UPDATE batches SET demand = ? WHERE id = ?', JSON.stringify(demand), b.id);
+    let added = 0, changed = 0, removed = 0;
+    for (const r of (body.rows || []).slice(0, 500)) {
+      if (r.change === '已导入') continue;
+      const di = r.demand_idx === '' || r.demand_idx == null ? D.matchDemand(str(r.item, 40), demand) : +r.demand_idx;
+      const vals = [str(r.donor, 30), str(r.item, 40), str(r.qty_raw, 40), num(r.qty), str(r.unit, 10), str(r.spec, 30), str(r.delivery, 10), di];
+      if (r.change === '改动' && r.oldId) {
+        const old = db.get('SELECT * FROM pledges WHERE id = ? AND batch_id = ?', +r.oldId, b.id);
+        if (!old) continue;
+        db.run('UPDATE pledges SET donor_name=?, item=?, qty_raw=?, qty=?, unit=?, spec=?, delivery=?, demand_idx=?, conv_qty=NULL WHERE id = ?', ...vals, old.id);
+        db.audit(a, 'pledge', old.id, 'qty_raw', old.qty_raw, r.qty_raw, how); changed++;
+      } else {
+        const x = db.run(`INSERT INTO pledges (batch_id, round, source, raw_line, row_key, donor_name, item, qty_raw, qty, unit, spec, delivery, demand_idx, uncertain, imported_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, b.id, b.round, source, str(r.raw_line, 300), str(r.key, 200), ...vals, JSON.stringify(r.uncertain || []), db.now());
+        db.audit(a, 'pledge', Number(x.lastInsertRowid), 'create', null, `${r.donor} ${r.item} ${r.qty_raw}`, how); added++;
+      }
+    }
+    for (const pid of (body.removeIds || [])) {
+      const old = db.get('SELECT * FROM pledges WHERE id = ? AND batch_id = ? AND deleted = 0', +pid, b.id);
+      if (old) { db.run('UPDATE pledges SET deleted = 1 WHERE id = ?', old.id); db.audit(a, 'pledge', old.id, 'deleted', 0, 1); removed++; }
+    }
+    return { added, changed, removed };
+  });
+});
+// 单位换算只能由中心填；系统记住，下次当建议，点了才用
+on('POST', '/api/center/pledge/:id/convert', (req, { id }, body) => {
+  const a = needCenter(req);
+  const p = db.get('SELECT * FROM pledges WHERE id = ?', +id); if (!p) throw httpErr(404, '没有这条认捐');
+  const b = db.get('SELECT * FROM batches WHERE id = ?', p.batch_id);
+  const d = J(b.demand)[p.demand_idx]; if (!d) throw httpErr(400, '这条认捐没有对上需求');
+  const n = num(body.n); if (!n || n <= 0) throw httpErr(400, '请填换算数');
+  if (!p.unit) throw httpErr(400, '这条认捐没有单位');
+  const cn = db.get('SELECT * FROM canteens WHERE id = ?', b.canteen_id);
+  const convs = J(cn.conversions).filter(c => !(c.from === p.unit && c.to === d.unit));
+  convs.push({ from: p.unit, to: d.unit, n });
+  return db.tx(() => {
+    db.run('UPDATE canteens SET conversions = ? WHERE id = ?', JSON.stringify(convs), cn.id);
+    db.audit(a, 'canteen', cn.id, 'conversion', null, `1 ${p.unit} = ${n} ${d.unit}`);
+    db.run('UPDATE pledges SET conv_qty = ? WHERE id = ?', p.qty * n, p.id);
+    db.audit(a, 'pledge', p.id, 'conv_qty', p.conv_qty, p.qty * n);
+    return { ok: true };
+  });
+});
+on('GET', '/api/center/lists', req => { needCenter(req); return lists(); });
+on('GET', '/api/center/pkg/:id', (req, { id }) => {
+  needCenter(req);
+  const p = pkgById(id);
+  const reg = p.registration_id ? db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id) : null;
+  const c = db.get('SELECT * FROM counts WHERE package_id = ?', p.id);
+  const trip = c && c.trip_id ? db.get('SELECT * FROM trips WHERE id = ?', c.trip_id) : null;
+  const ver = db.get('SELECT * FROM verifications WHERE package_id = ?', p.id);
+  const cn = db.get('SELECT * FROM canteens WHERE id = ?', p.canteen_id);
+  const regs = db.all('SELECT id, display_name, anonymous, created_at FROM registrations WHERE batch_id IN (SELECT id FROM batches WHERE canteen_id = ?)', p.canteen_id);
+  return {
+    pkg: { ...staffPackage(p, true), pickup_code_any: p.pickup_code && p.status === '待取' ? p.pickup_code : null },
+    registration: reg ? { id: reg.id, name: D.displayName(reg), rawName: reg.display_name, anonymous: !!reg.anonymous, tail: db.dec(reg.tail_enc), note: reg.note, card: J(reg.card_final), source: reg.source, at: D.fmtTime(reg.created_at) } : null,
+    count: c ? { items: J(c.items), waybill_read: c.waybill_read, waybill_match: c.waybill_match, started: D.fmtTime(c.started_at), submitted: D.fmtTime(c.submitted_at), seconds: c.started_at ? Math.round((new Date(c.submitted_at) - new Date(c.started_at)) / 1000) : null } : null,
+    trip: trip ? { confirmer: trip.confirmer_name, at: D.fmtTime(trip.confirmed_at), dissent: J(trip.dissent)[p.id] || null } : null,
+    verification: ver ? { ...ver, at: D.fmtTime(ver.at), public_photos: J(ver.public_photos) } : null,
+    photos: photosOf(p.id, true),
+    candidates: pledgeCandidates(p),
+    registrations: regs.map(r => ({ id: r.id, name: D.displayName(r), at: D.fmtTime(r.created_at) })),
+    batches: db.all('SELECT id, code FROM batches WHERE canteen_id = ?', cn.id),
+    audit: db.all(`SELECT * FROM audit WHERE (entity = 'package' OR entity = 'count') AND entity_id = ? ORDER BY id`, p.id).map(x => ({ ...x, at: D.fmtTime(x.at) })),
+    receipt: D.receiptText(db, p, BASE_URL),
+  };
+});
+// 核对：一次确认归属、清点结果和公开哪些照片
+on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
+  const a = needCenter(req);
+  const p = pkgById(id);
+  if (p.status !== '已清点') throw httpErr(409, `这个包裹现在是「${p.status}」，清点完、食堂确认后才能核对`);
+  const batchId = num(body.batchId) ?? p.batch_id;
+  if (!batchId || !db.get('SELECT id FROM batches WHERE id = ? AND canteen_id = ?', batchId, p.canteen_id)) throw httpErr(400, '请定这个包裹属于哪一批');
+  const regId = num(body.registrationId); const pledgeId = num(body.pledgeId);
+  if (p.flag_unclaimed && !regId && !pledgeId) throw httpErr(400, '待认领的包裹要先定归属（登记或认捐）才能核对');
+  const allowed = new Set(db.all(`SELECT id FROM photos WHERE package_id = ? AND kind IN ('goods','usage')`, p.id).map(x => x.id));
+  const pub = (body.publicPhotoIds || []).map(Number).filter(x => allowed.has(x));
+  const conclusion = str(body.conclusion, 300);
+  const keep = !!body.keepMismatch;
+  if (p.flag_mismatch && !keep && !conclusion) throw httpErr(400, '数量对不上的包裹，要么留在清单里，要么写一句结论');
+  return db.tx(() => {
+    if (batchId !== p.batch_id || p.batch_candidate) { db.run('UPDATE packages SET batch_id = ?, batch_candidate = 0 WHERE id = ?', batchId, p.id); db.audit(a, 'package', p.id, 'batch_id', p.batch_id, batchId); }
+    if (regId && regId !== p.registration_id) { db.run('UPDATE packages SET registration_id = ? WHERE id = ?', regId, p.id); db.audit(a, 'package', p.id, 'registration_id', p.registration_id, regId); }
+    if (pledgeId !== p.pledge_id) { db.run('UPDATE packages SET pledge_id = ? WHERE id = ?', pledgeId, p.id); db.audit(a, 'package', p.id, 'pledge_id', p.pledge_id, pledgeId); }
+    if (regId || pledgeId) D.setFlag(db, a, p, '待认领', false);
+    if (!keep) D.setFlag(db, a, p, '数量对不上', false, conclusion);
+    for (const ph of allowed) db.run('UPDATE photos SET is_public = ? WHERE id = ?', pub.includes(ph) ? 1 : 0, ph);
+    db.run('INSERT INTO verifications (package_id, by_name, at, batch_id, registration_id, pledge_id, public_photos, keep_mismatch, conclusion) VALUES (?,?,?,?,?,?,?,?,?)',
+      p.id, a.name, db.now(), batchId, regId, pledgeId, JSON.stringify(pub), keep ? 1 : 0, conclusion);
+    const fresh = pkgById(p.id);
+    D.advance(db, a, fresh, '核对过');
+    let receipt = null;
+    if (!fresh.flag_unclaimed && (fresh.registration_id || fresh.pledge_id)) {
+      receipt = D.receiptText(db, fresh, BASE_URL);
+      db.run('INSERT INTO drafts (batch_id, kind, ref, text, created_at) VALUES (?,?,?,?,?)', batchId, '回执', `package:${p.id}`, receipt, db.now());
+    }
+    return { ok: true, receipt };
+  });
+});
+on('GET', '/api/center/drafts', req => {
+  needCenter(req);
+  return db.all('SELECT d.*, b.code FROM drafts d LEFT JOIN batches b ON b.id = d.batch_id ORDER BY d.sent_at IS NOT NULL, d.id DESC').map(d => ({ ...d, created: D.fmtTime(d.created_at), sent: D.fmtTime(d.sent_at) }));
+});
+on('POST', '/api/center/draft/:id/sent', (req, { id }) => {
+  const a = needCenter(req);
+  const d = db.get('SELECT * FROM drafts WHERE id = ?', +id); if (!d) throw httpErr(404, '没有这条草稿');
+  if (!d.sent_at) { db.run('UPDATE drafts SET sent_at = ? WHERE id = ?', db.now(), d.id); db.audit(a, 'draft', d.id, 'sent', null, '已发'); }
+  return { ok: true };
+});
+
+// ---------- 静态页面 ----------
+function serveFile(res, file) {
+  fs.readFile(file, (err, buf) => {
+    if (err) return send(res, 404, '没有这个页面', { 'Content-Type': 'text/plain; charset=utf-8' });
+    send(res, 200, buf, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+  });
+}
+function page(urlPath) {
+  if (urlPath === '/' || urlPath === '/c' || urlPath.startsWith('/c/')) return 'center.html';
+  if (/^\/b\/[\w-]+$/.test(urlPath)) return 'donor.html';
+  if (/^\/v\/[\w-]+$/.test(urlPath)) return 'volunteer.html';
+  return null;
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const p = decodeURIComponent(url.pathname);
+  try {
+    if (p.startsWith('/api/')) {
+      const r = routes.find(r => r.method === req.method && r.re.test(p));
+      if (!r) throw httpErr(404, '没有这个接口');
+      const body = req.method === 'POST' ? await readBody(req) : {};
+      const out = await r.fn(req, p.match(r.re).groups || {}, body);
+      const cookie = out && out._cookie;
+      if (cookie) delete out._cookie;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      if (cookie) res.setHeader('Set-Cookie', cookie);
+      return send(res, 200, JSON.stringify(out));
+    }
+    if (p.startsWith('/photo/')) {
+      const ph = db.get('SELECT * FROM photos WHERE id = ?', +p.slice(7));
+      if (!ph || !canSeePhoto(req, ph)) return send(res, 404, '没有这张照片');
+      return serveFile(res, path.join(DATA_DIR, 'photos', ph.file));
+    }
+    if (p.startsWith('/static/')) {
+      const f = path.normalize(path.join(PUB, p.slice(8)));
+      if (!f.startsWith(PUB + path.sep)) return send(res, 404, '');
+      return serveFile(res, f);
+    }
+    if (p === '/healthz') return json(res, 200, { ok: true });
+    const pg = page(p);
+    if (pg) return serveFile(res, path.join(PUB, pg));
+    send(res, 404, '没有这个页面', { 'Content-Type': 'text/plain; charset=utf-8' });
+  } catch (e) {
+    if (!e.status) console.error(e);
+    json(res, e.status || 500, { error: e.status ? e.message : '服务器出错了' });
+  }
+});
+server.listen(PORT, HOST, () => console.log(`canteen-demo listening on http://${HOST}:${PORT}  data=${DATA_DIR}  recognizer=${vision.configured() ? vision.model() : 'off'}`));
+module.exports = server;
