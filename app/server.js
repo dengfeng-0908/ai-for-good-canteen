@@ -517,7 +517,7 @@ on('POST', '/api/center/login', (req, params, body) => {
   const t = rid(24);
   db.run('INSERT INTO sessions (token, created_at) VALUES (?,?)', t, db.now());
   db.audit({ role: '中心', name: '中心' }, 'session', null, 'login', null, null);
-  return { ok: true, _cookie: `cs=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000` };
+  return { ok: true, _cookie: `cs=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${BASE_URL.startsWith('https:') ? '; Secure' : ''}` };
 });
 on('POST', '/api/center/logout', req => { const t = cookies(req).cs; if (t) db.run('DELETE FROM sessions WHERE token = ?', t); return { ok: true, _cookie: 'cs=; Path=/; Max-Age=0' }; });
 on('GET', '/api/center/me', req => ({ ok: !!centerActor(req), recognizer: vision.configured(), model: vision.model(), baseUrl: BASE_URL }));

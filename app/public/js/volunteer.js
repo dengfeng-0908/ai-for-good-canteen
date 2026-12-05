@@ -15,6 +15,14 @@ function pickFile(onFile, capture) {
   document.body.append(f); f.click(); setTimeout(() => f.remove(), 60000);
 }
 
+// 面单上有收件人姓名电话：先涂黑再上传（只存遮过的图）
+async function maskLabel(box, file, onUse) {
+  const ed = await maskEditor(file);
+  mount(box, h('p', { class: 'small' }, '名字、电话用手指涂黑，运单号别涂。'), ed.canvas,
+    h('button', { class: 'secondary', onclick: ed.undo }, '撤销一笔'), ' ',
+    h('button', { onclick: e => guard(() => onUse(ed.dataUrl()), e.target) }, '用这张'));
+}
+
 async function home() {
   me = await api.me();
   show(
@@ -88,9 +96,10 @@ function smsCard(photoId, card, msg) {
 
 // ---------- 驿站里单上没有的件 ----------
 async function extra() {
+  const box = h('div');
   show(h('h1', {}, '加一个单上没有的包裹'), h('p', {}, '拍一下面单。'),
-    h('button', { class: 'bigbtn', onclick: () => pickFile(f => guard(async () => {
-      const { photoId } = await api.uploadPhoto('label', await compress(f));
+    h('button', { class: 'bigbtn', onclick: () => pickFile(f => guard(() => maskLabel(box, f, async dataUrl => {
+      const { photoId } = await api.uploadPhoto('label', dataUrl);
       let card = { packages: [{}], uncertain: [] }; let msg = null;
       if (me.recognizer) { toast('正在读面单……'); try { card = (await api.recognize(photoId)).card; } catch (e) { msg = e.message; } }
       else msg = '识别服务未配置，请手动填写';
@@ -100,7 +109,8 @@ async function extra() {
           const p = ed.value().packages[0];
           await api.addExtra({ ...p, photoId }); toast('记好了，已取'); await trip();
         }, e.target) }, '确认，已取到'), back(pickups, '← 返回'));
-    }), true) }, '拍面单'),
+    })), true) }, '拍面单'),
+    box,
     back(pickups, '← 返回'));
 }
 
@@ -126,8 +136,8 @@ async function countLabel(p, reasons) {
   const info = h('div');
   show(h('h1', {}, `尾号 ${p.tail || '—'}：拍面单`),
     h('p', {}, '先拍一下面单，系统读运单号，看是不是这个包裹。'),
-    h('button', { class: 'bigbtn', onclick: () => pickFile(f => guard(async () => {
-      const r = await api.uploadPhoto('label', await compress(f), p.id);
+    h('button', { class: 'bigbtn', onclick: () => pickFile(f => guard(() => maskLabel(info, f, async dataUrl => {
+      const r = await api.uploadPhoto('label', dataUrl, p.id);
       st.labelPhotoId = r.photoId;
       let read = null;
       if (me.recognizer) { mount(info, h('p', {}, '正在读面单……')); try { read = (await api.recognize(r.photoId)).card.packages[0]?.waybill || null; } catch (e) { toast(e.message, true); } }
@@ -141,7 +151,7 @@ async function countLabel(p, reasons) {
       mount(info, h('img', { src: photoUrl(`/photo/${r.photoId}`), style: 'max-width:100%;max-height:240px' }),
         h('label', { class: 'field' }, h('span', {}, me.recognizer ? '读出的运单号（可以改）' : '识别服务未配置，请手动填写运单号'), inp), res);
       check();
-    }), true) }, '拍面单'),
+    })), true) }, '拍面单'),
     info,
     h('button', { class: 'bigbtn', onclick: () => countGoods(p, reasons, st) }, '下一步：拍物资'),
     back(trip, '← 返回'));
