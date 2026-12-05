@@ -433,3 +433,5 @@ details.timeline > summary::-webkit-details-marker { display: none; }
 details.card.more { display: block; padding: 6px var(--sp-4); border-top: 1px solid var(--line); }
 details.card.more[open] { padding-bottom: var(--sp-4); }
 @media (max-width: 520px) { .brand-sub { display: none; } .navbar-inner { gap: 0 var(--sp-2); } }
+.todo-card .flag { white-space: nowrap; align-self: flex-start; }
+@media (max-width: 520px) { .todo-card .flag { display: none; } }
