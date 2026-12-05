@@ -1,22 +1,23 @@
 # 当前状态
 
-更新：2026-12-05 23:30
+更新：2026-12-06 07:50
 
 ## 阶段
 
-Day 2 晚。产品说明第二版写好了：[docs/prd.md](docs/prd.md)。README、统一标准、requirements 已跟它对齐。代码还没开始写，下一步做 demo，卡在放哪。
+Day 3 早。demo 改版后的第二版在线上跑，代码和文档已推到 GitHub（main 和 demo 两个分支）。产品说明见 [docs/prd.md](docs/prd.md)。使用说明在写（见 0.7）。
 
 ## 下次从这里接着做
 
-0. demo 第二版已上线：`https://canteen-demo.duckdns.org`（中心 `/c/`，密码在 VPS `~/.config/canteen-demo/env` 的 `CENTER_PASSWORD`）。代码在 VPS `~/projects/ai-for-good-canteen` 的 `demo` 分支（0f8ed44），线上从独立工作区 `~/apps/canteen-demo` 跑，更新 = 在那里 `git checkout --detach demo` 后 `sudo systemctl restart canteen-demo`。看图已改用 WorkBuddy 的 glm-5.3-flash（测试应用 canteen-test 的 endpoint 和 publishableKey 在 env 里，不进 git），6 张示意图各跑 2 轮，82/82 字段对，每轮共 0.18 积分。已加公网保护（识别和上传限流、全站每日上限、登录锁定、防收录），默认数字见 `app/README.md`。冒烟测试 125 项全过（改版后 131 项，见 0.6）。还差：负责人在手机微信里实际打开（自建域名在微信里会不会被拦，还没测）、在电脑上走一遍。
+0. demo 第二版已上线：`https://canteen-demo.duckdns.org`（中心 `/c/`，密码在 VPS `~/.config/canteen-demo/env` 的 `CENTER_PASSWORD`）。代码在 `demo` 分支（GitHub 上也有；VPS 那份在 `~/projects/ai-for-good-canteen`，上游是 Mac 这份仓库），线上从独立工作区 `~/apps/canteen-demo` 跑，更新 = 在那里 `git checkout --detach demo` 后 `sudo systemctl restart canteen-demo`。看图已改用 WorkBuddy 的 glm-5.3-flash（测试应用 canteen-test 的 endpoint 和 publishableKey 在 env 里，不进 git），6 张示意图各跑 2 轮，82/82 字段对，每轮共 0.18 积分。已加公网保护（识别和上传限流、全站每日上限、登录锁定、防收录），默认数字见 `app/README.md`。冒烟测试 125 项全过（改版后 131 项，见 0.6）。还差：负责人在手机微信里实际打开（自建域名在微信里会不会被拦，还没测）、在电脑上走一遍。
 0.5. Gemini 的独立方案在 `.local-state/handoff/20261206_gemini_plan.md`（本机），对比结论已给负责人。WorkBuddy 探针已做（12-06 凌晨，canteen-test 应用）：敏感字段拆表 + SECURITY DEFINER 函数可行，未登录读不到私密表；文件存储不能公开读、未登录不能上传，公开照片和捐赠人截图搬过去后要压小存数据库；大模型可设成仅登录可调，但没有每日积分上限。现在不要开「仅登录可调」，VPS demo 是匿名调用的。待负责人定：什么时候搬 WorkBuddy；捐赠人那一端在 WorkBuddy 上是否改成粘贴单号文字、看图只给登录用户。
-0.6. 界面改版已上线（12-06 凌晨，线上 843898a）：小克2 按 Gemini 方案和任务书 `.local-state/handoff/20261206_xk2_redesign.md` 重做了三个入口（1ebdca8、007a2bc）；它的会话记录到 21MB（反复看整页截图），小克1 在它写完截图说明时停掉，剩下的收尾自己做。小克1 看了全部 20 张新截图，又请 Gemini 挑了一遍，采纳其中 10 条，改完重拍（9cfcb97、843898a）。冒烟测试 131 项全过，新加了「清点前接口和页面都不含登记数、认捐数」「没有浏览器自带弹窗」「页面脚本能解析」三条。截图和逐张说明在 `.local-state/ui/v3/`（INDEX.md 末尾有还不满意的地方），截图脚本留在 `.local-state/ui/harness-v3/`（假识别网关 + 无头浏览器，重拍时放到临时目录跑）。线上数据现在是空的，演示前要么现场发布一批，要么用 `app/tools/seed-demo.js` 往线上灌一批「柳溪1201」示意数据（脚本直接写包裹信息，不调看图、不扣积分；线上已有批次时它不造；要 sips 或 ImageMagick 转图，在 Mac 上跑最方便），等负责人定。经验：派小克2 做要看图的活，要在任务书里写明截图先缩小再看、单次会话看图张数上限，并让它自己盯会话记录大小。
+0.6. 界面改版已上线（12-06 凌晨，线上 6588ab2）：小克2 按 Gemini 方案和任务书 `.local-state/handoff/20261206_xk2_redesign.md` 重做了三个入口（06a2a53、84d2b6a）；它的会话记录到 21MB（反复看整页截图），小克1 在它写完截图说明时停掉，剩下的收尾自己做。小克1 看了全部 20 张新截图，又请 Gemini 挑了一遍，采纳其中 10 条，改完重拍（cd0eed1、6588ab2）。冒烟测试 131 项全过，新加了「清点前接口和页面都不含登记数、认捐数」「没有浏览器自带弹窗」「页面脚本能解析」三条。截图和逐张说明在 `.local-state/ui/v3/`（INDEX.md 末尾有还不满意的地方），截图脚本留在 `.local-state/ui/harness-v3/`（假识别网关 + 无头浏览器，重拍时放到临时目录跑）。线上数据现在是空的，演示前要么现场发布一批，要么用 `app/tools/seed-demo.js` 往线上灌一批「柳溪1201」示意数据（脚本直接写包裹信息，不调看图、不扣积分；线上已有批次时它不造；要 sips 或 ImageMagick 转图，在 Mac 上跑最方便），等负责人定。经验：派小克2 做要看图的活，要在任务书里写明截图先缩小再看、单次会话看图张数上限，并让它自己盯会话记录大小。
+0.7. 使用说明（负责人 12-06 早上要，「可以让小克 2 做」）：任务书 `.local-state/handoff/20261206_xk2_usage.md`，小克2 07:48 开工，草稿交到 `.local-state/usage/`（`usage.md` 给评审和机构、`usage-volunteer.md` 一页给志愿者和食堂、`img/` 缩小的 v3 截图）。小克1 验收后放进 `docs/`、README 加链接、推送。
 
 1. 问部署过 WorkBuddy 托管的队友两件事：能不能存照片；能不能在服务器一侧调智谱接口（不把密钥放进网页）。两条都行，demo 直接做在 WorkBuddy 托管上；有一条不行，先放大阪 VPS（要改那台机器的 Caddy，先备份、验配置再重载，可回滚），最终交付再搬。
 2. 负责人定 PRD 第 14 节剩下的两条：demo 路线按第 11 节走（`samples/` 里不同村的包裹当成一批）；三个可选的隐私项收不收（捐赠人手机尾号、志愿者手机号、食堂电话，小克2 建议都收）。
 3. 部署定了以后，小克1 写任务书，demo 交小克2 做，小克1 验收，上线前在手机和电脑上各走一遍。
 4. 赛程上 12-05 要交可运行初版（第 2 笔 500 积分）。负责人说不急，截止时间还没问小善。
-5. 本地 main 比 GitHub 多 17 个提交，推不推要负责人点头。
+5. 12-06 早上已推 GitHub（负责人要求「能推的推，隐私的脱敏或不传」）。推之前查了所有没推过的提交的每一个版本，改写了历史再推：拿掉了几处机构没确认能公开的内部细节和捐赠人原话，以及一台电脑的 ssh 别名和用户目录（替换清单见本机 `.local-state/backup/README.md`），demo 提交的作者从 VPS 主机名改成负责人的 GitHub noreply 邮箱。所以 demo 上的提交号都变了（老 0f8ed44 现在是 f99b716，843898a 是 6588ab2）。VPS 仓库和线上目录已跟上新历史，app 代码没变，没重启；VPS 仓库也设了 noreply 身份。改写前的历史打包在 `.local-state/backup/pre-sanitize-20261206.bundle`（本机，不进 git，不要推）。以后往 `docs/` 写机构的事，只写结论，不写日期、原话和机构内部的钱和系统细节。
 6. 还没答复的两条建议：识别复测（前三名模型在 `samples/` 上各跑 2–3 次看稳不稳）；`docs/requirements.md` 要不要改成平实写法。
 
 ## 已定的决定（负责人 12-04、12-05）
