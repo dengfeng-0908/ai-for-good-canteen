@@ -30,6 +30,8 @@ export const donor = {
   mine: (slug, tokens) => post(`/api/pub/batch/${enc(slug)}/mine`, { tokens }),
   recover: (slug, tail) => post(`/api/pub/batch/${enc(slug)}/recover`, { tail }),
   elsewhere: slug => get(`/api/pub/batch/${enc(slug)}/elsewhere`),
+  plaza: () => get('/api/pub/plaza'),
+  pledge: (slug, demandIdx, qty, name) => post(`/api/pub/batch/${enc(slug)}/pledge`, { demandIdx, qty, name }),
 };
 
 export const volunteer = {
@@ -57,6 +59,8 @@ export const center = {
   createBatch: data => post('/api/center/batches', data),
   batch: id => get(`/api/center/batch/${id}`),
   setRecv: (id, recv) => post(`/api/center/batch/${id}/recv`, recv),
+  setMeta: (id, meta) => post(`/api/center/batch/${id}/meta`, meta),
+  voidPledge: id => post(`/api/center/pledge/${id}/void`),
   summaryDraft: id => post(`/api/center/batch/${id}/summary-draft`),
   // 下载表格：浏览器直接打开这个地址（带着中心的登录），由服务器给文件
   exportUrl: (list, batchId) => `/api/center/export/${list}${batchId ? `?batch=${batchId}` : ''}`,

@@ -1,5 +1,6 @@
 // 造演示数据：往一个「空的」实例里经接口造出一批「柳溪1201」，各种情况都有，供演示和截图用。
-// 另加两家示意食堂：青山（正缺柳溪已经筹满的鸡蛋，演示「去看看别家」）、云岭（一批已经核对完的历史，演示各食堂累计和到货清单）。
+// 另加两家示意食堂：青山（正缺柳溪已经筹满的鸡蛋，演示「去看看别家」）、云岭（一批已经核对完的历史，演示各食堂累计和到货清单；网上认捐筹满）。
+// 再加一家松坪（造的村名）发一批特殊任务「新食堂开业」，带一条网上认捐：募捐广场首屏有特殊任务、有日常，底下收着筹满、截止的。
 // 食堂经中心的「加一家食堂」接口加，和别的数据一样只走接口，不直接写库（种子也可能对着别的机器上的实例跑）。
 // 数据只用 samples/ 里的示意图和文字（包裹信息照 samples/truth.json 手抄，脚本不读它）。
 //
@@ -199,7 +200,21 @@ async function main() {
     const d2 = await C.get(`/api/center/pkg/${p.id}`);
     await C.post(`/api/center/pkg/${p.id}/verify`, { batchId: yb.id, registrationId: d2.pkg.registration_id, publicPhotoIds: [ylGoods[i]] });
   }
-  console.log(`  另加两家示意食堂：${qb.code}（缺鸡蛋），${yb.code}（2 个包裹已核对，出了到货清单）`);
+  // 云岭那批由网上认捐筹满（广场上收进「已经筹满」）
+  await P.post(`/api/pub/batch/${ys}/pledge`, { demandIdx: 0, qty: 4, name: '山茶' });
+  await P.post(`/api/pub/batch/${ys}/pledge`, { demandIdx: 1, qty: 4, name: '山茶' });
+  console.log(`  另加两家示意食堂：${qb.code}（缺鸡蛋），${yb.code}（2 个包裹已核对，出了到货清单，网上认捐筹满）`);
+
+  // 松坪：特殊任务，截止日期按跑的这天往后 10 天（北京时间），广场上排最前
+  const sp = await ensureCanteen({ name: '松坪村长辈食堂', short: '松坪', village: '松坪村', address: '某某县某某镇松坪村便民服务点（示意）' });
+  const day = n => new Date(Date.now() + 8 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
+  const spb = await C.post('/api/center/batches', { canteenId: sp, collectDate: day(0), beneficiaries: '22', arriveWindow: '下周内', deadline: day(10),
+    kind: '特殊', title: '新食堂开业：先备齐调料和大米', story: '松坪村 22 位长辈下周起在村里吃上热饭，厨房还缺调料和米。',
+    recv: { name: '周老师（示意）', phone: '13600000000', address: '某某县某某镇松坪村便民服务点（示意）' },
+    demand: [{ name: '米', qty: 100, unit: '斤' }, { name: '食用油', qty: 4, unit: '桶' }, { name: '酱油', qty: 6, unit: '瓶' }, { name: '盐', qty: 10, unit: '袋' }] });
+  const sps = spb.link.split('/b/')[1];
+  await P.post(`/api/pub/batch/${sps}/pledge`, { demandIdx: 2, qty: 2, name: '小麦' });
+  console.log(`  特殊任务 ${spb.code}「新食堂开业」，网上认捐 1 条`);
 
   const o = await C.get('/api/center/overview');
   console.log(`\n清单：没人取 ${o.lists.noPickup}，待认领 ${o.lists.unclaimed}，数量对不上 ${o.lists.mismatch}`);
@@ -207,7 +222,7 @@ async function main() {
   console.log(`志愿者：${vol.link}`);
   console.log(`捐赠人（批次页）：${nb.link}`);
   console.log(`捐赠人「我登记的包裹」：在批次页的 localStorage 里放 canteen.tokens.${slug} = ${JSON.stringify([xiaolu.donorToken])}；或用尾号 5678 找回`);
-  console.log(JSON.stringify({ volToken: VT, slug, batchId: nb.id, qsSlug: qb.link.split('/b/')[1], ylSlug: ys, ylBatchId: yb.id, donorToken: xiaolu.donorToken, jiuyueToken: jiuyue.donorToken, anonToken: anon.donorToken, pkgA: pA.id, pkgB: pB.id }));
+  console.log(JSON.stringify({ volToken: VT, slug, batchId: nb.id, qsSlug: qb.link.split('/b/')[1], ylSlug: ys, ylBatchId: yb.id, spSlug: sps, spBatchId: spb.id, donorToken: xiaolu.donorToken, jiuyueToken: jiuyue.donorToken, anonToken: anon.donorToken, pkgA: pA.id, pkgB: pB.id }));
 }
 
 main().catch(e => { console.error('✗ ' + e.message); process.exitCode = 1; }).finally(() => fs.rmSync(tmp, { recursive: true, force: true }));

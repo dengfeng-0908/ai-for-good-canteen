@@ -65,7 +65,8 @@ export function demoBar(text = '示意页面 · 数据全部是编的演示样�
 
 // ---------- 底部半屏弹层 ----------
 // sheet({ title, body, actions: [{ text, kind, value }] }) → 点了哪个按钮就返回它的 value；点遮罩或「取消」返回 null
-export function sheet({ title, text, body, actions }) {
+// focus: false 时不自动点进第一个输入框（手机上一打开就弹键盘会挡住选项）
+export function sheet({ title, text, body, actions, focus = true }) {
   return new Promise(resolve => {
     const close = v => { mask.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
     const onKey = e => { if (e.key === 'Escape') close(null); };
@@ -77,7 +78,7 @@ export function sheet({ title, text, body, actions }) {
         h('div.acts', {}, actions.map(a => h('button.btn', { type: 'button', class: [a.kind, 'block'].filter(Boolean).join(' '), onclick: () => close(typeof a.value === 'function' ? a.value() : a.value) }, a.text)))));
     document.body.append(mask);
     document.addEventListener('keydown', onKey);
-    const first = mask.querySelector('input, textarea'); if (first) first.focus();
+    const first = focus && mask.querySelector('input, textarea'); if (first) first.focus();
   });
 }
 // 长选项的选择框：框里和弹出的列表里每条都分两行（第一行是什么，第二行补充），选中只打勾不放大。

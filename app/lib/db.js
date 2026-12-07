@@ -84,7 +84,11 @@ CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit BEGIN SELECT
 // 老库补列：表已经在了，CREATE TABLE IF NOT EXISTS 不会加新列。缺哪列就加哪列，原有数据不动
 const ADD_COLUMNS = {
   // 批次的收件信息（志愿者服务点的公开收件人、电话、地址），公开在批次页上
-  batches: { recv_name: 'TEXT', recv_phone: 'TEXT', recv_address: 'TEXT' },
+  batches: {
+    recv_name: 'TEXT', recv_phone: 'TEXT', recv_address: 'TEXT',
+    // 日常筹物 / 特殊任务（新食堂开业、重阳节这类）；特殊任务有标题和一句话缘由，都公开在募捐广场上
+    kind: "TEXT NOT NULL DEFAULT '日常'", title: 'TEXT', story: 'TEXT',
+  },
 };
 function migrate(db) {
   for (const [table, cols] of Object.entries(ADD_COLUMNS)) {

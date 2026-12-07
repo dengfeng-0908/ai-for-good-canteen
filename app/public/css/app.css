@@ -790,3 +790,22 @@ body.wide .picker-txt .t { font-size: 15px; }
 .pick-row.on { background: var(--brand-soft); border-radius: var(--radius-md); padding-left: 10px; padding-right: 10px; }
 .pick-ok { color: var(--brand); font-weight: 700; flex: none; }
 @media (hover: hover) { .pick-row:not(.on):hover { background: var(--bg-subtle); } }
+
+/* 募捐广场（donor.js plaza）：一句话 + 任务卡，每张卡一个「我来捐」；特殊任务暖色边 */
+.plaza-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; }
+.plaza-head h1 { font-size: 24px; line-height: 1.3; }
+.plaza-sec { font-size: var(--text-md); color: var(--ink-2); margin-top: var(--sp-2); }
+.task-card { cursor: pointer; gap: var(--sp-2); }
+.task-card.special { border-color: var(--st-pickup-bd); background: linear-gradient(180deg, var(--st-pickup-bg) 0%, #FFFFFF 70%); }
+.task-kicker { font-size: 13px; font-weight: 700; color: var(--st-pickup-fg); }
+.task-title { font-size: var(--text-xl); font-weight: 700; line-height: 1.3; }
+.task-sub { font-size: var(--text-sm); color: var(--ink-2); }
+.task-story { color: var(--ink-2); font-size: var(--text-md); }
+.task-need { font-size: var(--text-md); }
+.task-need b { font-variant-numeric: tabular-nums; }
+.task-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-1); }
+.task-foot .btn { min-width: 132px; }
+.plaza-done .done-row { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); color: var(--ink-1); text-decoration: none; }
+.step-btn { min-width: 56px; font-size: 24px; }
+.pick-row:disabled { cursor: default; color: var(--ink-3); }
+@media (hover: hover) { .task-card:hover { box-shadow: var(--shadow-card-hover, var(--shadow-card)); border-color: var(--brand-line); } }

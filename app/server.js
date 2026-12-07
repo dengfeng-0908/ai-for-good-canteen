@@ -289,6 +289,8 @@ on('GET', '/api/pub/batch/:slug', (req, { slug }) => {
   return {
     code: b.code, canteen: cn.name, round: b.round, pledgeStatus: b.pledge_status, arriveWindow: b.arrive_window, deadline: b.deadline,
     beneficiaries: b.beneficiaries,
+    // 日常 / 特殊任务；特殊任务的标题、一句话缘由。网上认捐关了的话，pledgeClosed 是一句白话（登记照常能用）
+    kind: b.kind, title: b.kind === '特殊' ? b.title : null, story: b.kind === '特殊' ? b.story : null, pledgeClosed: D.pledgeClosed(b),
     // 寄到哪：志愿者服务点的公开收件信息，中心发布时填
     recipient: b.recv_address ? { name: b.recv_name, phone: b.recv_phone, address: b.recv_address } : null,
     demand: s.lines.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, pledged: l.pledged, arrived: l.arrived, arrivedOther: l.arrivedOther.map(o => ({ qty: o.qty, unit: o.unit, spec: o.spec })), otherUnits: l.otherUnits.map(o => ({ qty: o.qty, unit: o.unit, spec: o.spec, item: o.item })) })),
@@ -301,17 +303,68 @@ on('GET', '/api/pub/batch/:slug', (req, { slug }) => {
 on('GET', '/api/pub/batch/:slug/elsewhere', (req, { slug }) => {
   const b = batchBySlug(slug);
   const full = D.summarize(db, b).lines.filter(l => l.pledged >= l.qty);
-  if (!full.length) return { items: [] };
-  const others = db.all(`SELECT * FROM batches WHERE id <> ? AND status = '进行中' AND pledge_status = '进行中' ORDER BY published_at DESC`, b.id)
+  return { items: full.length ? othersShort(b.id, full.map(l => l.name)) : [] };
+});
+// 别的还能认捐的批次里还缺同一样的（每样最多 3 批）。认捐超了的时候也用它推荐别家
+function othersShort(exceptId, names) {
+  const others = db.all('SELECT * FROM batches WHERE id <> ? ORDER BY published_at DESC', exceptId).filter(o => !D.pledgeClosed(o))
     .map(o => ({ o, lines: D.summarize(db, o).lines, canteen: db.get('SELECT name FROM canteens WHERE id = ?', o.canteen_id).name }));
   const same = (a, c) => a && c && (a.includes(c) || c.includes(a));
-  return {
-    items: full.map(l => ({
-      name: l.name,
-      batches: others.flatMap(x => x.lines.filter(L => same(L.name, l.name) && L.short > 0)
-        .map(L => ({ canteen: x.canteen, code: x.o.code, slug: x.o.slug, name: L.name, short: L.short, unit: L.unit }))).slice(0, 3),
-    })).filter(i => i.batches.length),
-  };
+  return names.map(name => ({
+    name,
+    batches: others.flatMap(x => x.lines.filter(L => same(L.name, name) && L.short > 0)
+      .map(L => ({ canteen: x.canteen, code: x.o.code, slug: x.o.slug, name: L.name, short: L.short, unit: L.unit }))).slice(0, 3),
+  })).filter(i => i.batches.length);
+}
+// 募捐广场：所有批次的公开信息（食堂名、批次、日常还是特殊任务、标题和缘由、截止日期、每样需要 / 已认捐 / 还差）。
+// 不带捐赠人称呼、收件信息、志愿者、包裹。还能认捐的在 open 里（特殊任务在前，再按截止日期近的在前）；筹满或截止的在 done 里
+on('GET', '/api/pub/plaza', () => {
+  const names = Object.fromEntries(db.all('SELECT id, name FROM canteens').map(c => [c.id, c.name]));
+  const rows = db.all('SELECT * FROM batches ORDER BY published_at DESC, id DESC').map(b => {
+    const lines = D.summarize(db, b).lines;
+    const closed = D.pledgeClosed(b); const full = lines.every(l => l.short <= 0);
+    const dl = D.deadlineDay(b);
+    return {
+      slug: b.slug, canteen: names[b.canteen_id], code: b.code, kind: b.kind,
+      title: b.kind === '特殊' ? b.title : null, story: b.kind === '特殊' ? b.story : null,
+      deadline: dl ? D.plainDate(dl) : b.deadline || null, deadlineDay: dl, state: closed ? '已截止' : full ? '已筹满' : '在筹',
+      demand: lines.map(l => ({ name: l.name, qty: l.qty, pledged: l.pledged, short: l.short, unit: l.unit })),
+    };
+  });
+  const open = rows.filter(r => r.state === '在筹')
+    .sort((a, b) => (a.kind === '特殊' ? 0 : 1) - (b.kind === '特殊' ? 0 : 1) || (a.deadlineDay || '9999').localeCompare(b.deadlineDay || '9999'));
+  return { open, done: rows.filter(r => r.state !== '在筹').slice(0, 30) };
+});
+// 网上认捐：捐赠人在广场或批次页上直接认一样。单位就用需求的单位，不超过还差的；超了回 409 并推荐别家还缺这一样的。
+// 写进认捐表（来源「网上认捐」），马上算进进度。乱填的由中心作废
+on('POST', '/api/pub/batch/:slug/pledge', (req, { slug }, body) => {
+  const b = batchBySlug(slug);
+  G.hourly(`pledge:${G.clientIp(req)}`, G.limits().pledgePerIpHour, '认捐次数太多了，请过一会儿再试');
+  const closed = D.pledgeClosed(b);
+  if (closed) throw httpErr(409, `${closed}，不能再认捐了。已经寄出的照常登记`);
+  const demand = J(b.demand);
+  const i = Number(body.demandIdx);
+  if (!Number.isInteger(i) || !demand[i]) throw httpErr(400, '请选捐哪一样');
+  const qty = num(body.qty);
+  if (qty == null || !(qty > 0)) throw httpErr(400, '请填数量');
+  const name = str(body.name, 20);
+  return db.tx(() => {
+    const L = D.summarize(db, b).lines[i];
+    if (qty > L.short) {
+      const ew = othersShort(b.id, [L.name])[0];
+      throw Object.assign(httpErr(409, L.short > 0 ? `这一样只差 ${L.short} ${L.unit}了` : '这一样已经够了，暂时不需要这么多'),
+        { extra: { short: L.short, unit: L.unit, elsewhere: ew ? ew.batches : [] } });
+    }
+    const who = name || D.ANON;
+    const r = db.run(`INSERT INTO pledges (batch_id, round, source, raw_line, donor_name, item, qty_raw, qty, unit, demand_idx, uncertain, confirmed, imported_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?)`, b.id, b.round, '网上认捐', '网上认捐', who, L.name, `${qty}${L.unit}`, qty, L.unit, i, '[]', db.now());
+    const id = Number(r.lastInsertRowid);
+    db.audit({ role: '捐赠人', name: who }, 'pledge', id, 'create', null, `${who} ${L.name} ${qty}${L.unit}`, '网上认捐');
+    return {
+      ok: true, item: L.name, qty, unit: L.unit, short: L.short - qty,
+      recipient: b.recv_address ? { name: b.recv_name, phone: b.recv_phone, address: b.recv_address } : null,
+    };
+  });
 });
 on('POST', '/api/pub/batch/:slug/photo', async (req, { slug }, body) => {
   const b = batchBySlug(slug); const center = !!centerActor(req);
@@ -690,15 +743,51 @@ on('POST', '/api/center/batches', (req, params, body) => {
   const code = `${cn.short}${date.slice(5, 7)}${date.slice(8, 10)}`;
   const slug = rid(6);
   const rv = cleanRecv(body.recv, recvDefault(cn));
+  const k = cleanKind(body, date);
   return db.tx(() => {
-    const r = db.run(`INSERT INTO batches (slug, code, canteen_id, collect_date, beneficiaries, demand, arrive_window, deadline, recv_name, recv_phone, recv_address, published_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-      slug, code, cn.id, date, str(body.beneficiaries, 10), JSON.stringify(demand), str(body.arriveWindow, 60), str(body.deadline, 20), rv.name, rv.phone, rv.address, db.now());
+    const r = db.run(`INSERT INTO batches (slug, code, canteen_id, collect_date, beneficiaries, demand, arrive_window, deadline, recv_name, recv_phone, recv_address, kind, title, story, published_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      slug, code, cn.id, date, str(body.beneficiaries, 10), JSON.stringify(demand), str(body.arriveWindow, 60), k.deadline, rv.name, rv.phone, rv.address, k.kind, k.title, k.story, db.now());
     const id = Number(r.lastInsertRowid);
     db.audit(a, 'batch', id, 'create', null, code);
     const b = db.get('SELECT * FROM batches WHERE id = ?', id);
     db.run('INSERT INTO drafts (batch_id, kind, text, created_at) VALUES (?,?,?,?)', id, '筹物通知', D.noticeDraft(b, cn, BASE_URL), db.now());
     return { id, code, link: `${BASE_URL}/b/${slug}` };
   });
+});
+// 日常 / 特殊任务：特殊任务要有标题（30 字内）和接龙截止日期，一句话缘由（80 字内）选填。日常的不留标题和缘由
+function cleanKind(body, collectDate) {
+  const kind = body.kind === '特殊' ? '特殊' : '日常';
+  const deadline = str(body.deadline, 20);
+  const title = kind === '特殊' ? str(body.title, 30) : null, story = kind === '特殊' ? str(body.story, 80) : null;
+  if (kind === '特殊' && !title) throw httpErr(400, '特殊任务要写一个标题');
+  if (kind === '特殊' && !D.deadlineDay({ deadline, collect_date: collectDate })) throw httpErr(400, '特殊任务要选接龙截止日期');
+  return { kind, title, story, deadline };
+}
+// 改日常 / 特殊任务、标题、缘由、截止日期：每改一项记一条操作记录，没发的筹物通知跟着改
+on('POST', '/api/center/batch/:id/meta', (req, { id }, body) => {
+  const a = needCenter(req);
+  const b = db.get('SELECT * FROM batches WHERE id = ?', +id); if (!b) throw httpErr(404, '没有这一批');
+  const k = cleanKind(body, b.collect_date);
+  return db.tx(() => {
+    let n = 0;
+    for (const col of ['kind', 'title', 'story', 'deadline']) {
+      if ((b[col] ?? null) === k[col]) continue;
+      db.run(`UPDATE batches SET ${col} = ? WHERE id = ?`, k[col], b.id); db.audit(a, 'batch', b.id, col, b[col], k[col], '中心改'); n++;
+    }
+    if (n) {
+      const fresh = db.get('SELECT * FROM batches WHERE id = ?', b.id);
+      db.run(`UPDATE drafts SET text = ? WHERE batch_id = ? AND kind = '筹物通知' AND sent_at IS NULL`, D.noticeDraft(fresh, db.get('SELECT * FROM canteens WHERE id = ?', b.canteen_id), BASE_URL), b.id);
+    }
+    return { ok: true, changed: n };
+  });
+});
+// 网上认捐乱填的：中心作废（不删，标 deleted，记操作记录），进度跟着回落
+on('POST', '/api/center/pledge/:id/void', (req, { id }) => {
+  const a = needCenter(req);
+  const p = db.get('SELECT * FROM pledges WHERE id = ? AND deleted = 0', +id); if (!p) throw httpErr(404, '没有这条认捐');
+  if (p.source !== '网上认捐') throw httpErr(409, '接龙导入的认捐在接龙表里改，再导入一次');
+  db.tx(() => { db.run('UPDATE pledges SET deleted = 1 WHERE id = ?', p.id); db.audit(a, 'pledge', p.id, 'deleted', 0, 1, '中心作废'); });
+  return { ok: true };
 });
 // 收件信息的默认值：这家食堂上一批填的；第一批用食堂地址和这家食堂志愿者的称呼、电话
 function recvDefault(cn) {
@@ -774,6 +863,9 @@ on('POST', '/api/center/batch/:id/import/preview', async (req, { id }, body) => 
   const demand = J(b.demand);
   const text = String(body.text || '').slice(0, 50000);
   if (!text.trim()) throw httpErr(400, '先粘贴内容');
+  // 同一批里已经有同称呼、同一样的网上认捐：可能是同一个人在网上认了又去接龙，标出来，默认不导入，中心自己定
+  const web = db.all(`SELECT donor_name, demand_idx FROM pledges WHERE batch_id = ? AND source = '网上认捐' AND deleted = 0`, b.id);
+  const dupWeb = (donor, di) => di != null && !!donor && web.some(w => w.demand_idx === di && w.donor_name === String(donor).trim());
   if (D.looksLikeTable(text)) {
     const groups = D.parseSheet(text);
     const existing = db.all(`SELECT * FROM pledges WHERE batch_id = ? AND source = 'table' AND deleted = 0`, b.id);
@@ -785,7 +877,7 @@ on('POST', '/api/center/batch/:id/import/preview', async (req, { id }, body) => 
         const rows = g.rows.map(r => {
           const old = existing.find(e => e.row_key === r.key);
           const di = D.matchDemand(r.item, demand);
-          return { ...r, demand_idx: di, change: !old ? '新增' : old.qty_raw === r.qty_raw ? '已导入' : '改动', oldId: old?.id ?? null, oldQty: old?.qty_raw ?? null };
+          return { ...r, demand_idx: di, change: !old ? '新增' : old.qty_raw === r.qty_raw ? '已导入' : '改动', oldId: old?.id ?? null, oldQty: old?.qty_raw ?? null, dupWeb: !old && dupWeb(r.donor, di) };
         });
         const removed = matches ? existing.filter(e => e.row_key && e.row_key.startsWith(`${g.canteen}|${g.date}|`) && !keys.has(e.row_key)).map(e => ({ id: e.id, donor: e.donor_name, item: e.item, qty_raw: e.qty_raw })) : [];
         const sum = g.rows.reduce((s, r) => s + (r.qty || 0), 0);
@@ -808,8 +900,8 @@ on('POST', '/api/center/batch/:id/import/preview', async (req, { id }, body) => 
     kind: 'chat', model: r.model, ms: r.ms, credits: r.credits,
     rows: r.result.pledges.map((p, i) => {
       const unc = r.result.uncertain.filter(u => u.startsWith(`pledges.${i}.`)).map(u => u.split('.')[2]);
-      const q = D.parseQty(p.qty);
-      return { donor: p.donor, item: p.item, qty_raw: [p.qty, p.unit, p.spec ? `（${p.spec}）` : ''].filter(Boolean).join(''), qty: q.qty ?? D.cnNum(p.qty || ''), unit: p.unit, spec: p.spec, delivery: p.delivery, uncertain: unc, demand_idx: D.matchDemand(p.item, demand), change: '新增' };
+      const q = D.parseQty(p.qty); const di = D.matchDemand(p.item, demand);
+      return { donor: p.donor, item: p.item, qty_raw: [p.qty, p.unit, p.spec ? `（${p.spec}）` : ''].filter(Boolean).join(''), qty: q.qty ?? D.cnNum(p.qty || ''), unit: p.unit, spec: p.spec, delivery: p.delivery, uncertain: unc, demand_idx: di, change: '新增', dupWeb: dupWeb(p.donor, di) };
     }),
   };
 });
@@ -1141,14 +1233,14 @@ function exportRow(p, cols) {
   const c = db.get('SELECT items FROM counts WHERE package_id = ?', p.id);
   const ver = db.get('SELECT conclusion FROM verifications WHERE package_id = ?', p.id);
   const reg = p.registration_id ? db.get('SELECT display_name, anonymous FROM registrations WHERE id = ?', p.registration_id) : null;
-  const pl = p.pledge_id ? db.get('SELECT donor_name FROM pledges WHERE id = ?', p.pledge_id) : null;
+  const pl = p.pledge_id ? db.get('SELECT donor_name, source FROM pledges WHERE id = ?', p.pledge_id) : null;
   const arr = p.arrival_at || p.waiting_at;
   const v = {
     食堂: cn ? cn.name : '', 批次: b ? b.code + (p.batch_candidate ? '（待确认）' : '') : '未定', 快递: p.courier, 运单号: p.waybill,
     取件点: p.pickup_place, 到站日期: arr ? D.fmtDay(new Date(arr)) : '', 到站天数: p.status === '待取' ? D.daysSince(arr) : '', 状态: p.status,
     登记的物资和数量: J(p.items).map(D.fmtQty).join('、'), 实收的物资和数量: c ? J(c.items).map(D.fmtQty).join('、') : '',
     差异说明: [p.mismatch_note, p.problem_note].filter(Boolean).join('；'),
-    捐赠人称呼: reg ? D.displayName(reg) : pl && pl.donor_name ? `${pl.donor_name}（接龙）` : '',
+    捐赠人称呼: reg ? D.displayName(reg) : pl && pl.donor_name ? `${pl.donor_name}（${pl.source === '网上认捐' ? '网上认捐' : '接龙'}）` : '',
     处理情况: [...D.flagsOf(p), ver && ver.conclusion ? `结论：${ver.conclusion}` : null].filter(Boolean).join('；') || (p.status === '核对过' ? '已核对' : ''),
   };
   return cols.map(k => v[k] ?? '');
@@ -1187,8 +1279,9 @@ function serveStatic(req, res, file) {
   });
 }
 function page(urlPath) {
-  if (urlPath === '/' || urlPath === '/c' || urlPath.startsWith('/c/')) return 'center.html';
-  if (/^\/b\/[\w-]+$/.test(urlPath)) return 'donor.html';
+  // 根网址给捐赠人：募捐广场（/、/b、/b/）；中心只从 /c/ 进
+  if (urlPath === '/c' || urlPath.startsWith('/c/')) return 'center.html';
+  if (urlPath === '/' || urlPath === '/b' || /^\/b\/[\w-]*$/.test(urlPath)) return 'donor.html';
   if (/^\/v\/[\w-]+$/.test(urlPath)) return 'volunteer.html';
   return null;
 }

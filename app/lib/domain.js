@@ -285,13 +285,33 @@ function plainDate(s) {
   const m = /^\d{4}-(\d{1,2})-(\d{1,2})$/.exec(String(s).trim());
   return m ? `${+m[1]}月${+m[2]}日` : s;
 }
+// 特殊任务第一行写标题和缘由；日常的照旧写「某某食堂筹物」
 function noticeDraft(batch, canteen, baseUrl) {
   const demand = JSON.parse(batch.demand).map(d => `${d.name} ${d.qty} ${d.unit}`).join('、');
   const ben = batch.beneficiaries ? `受益长辈 ${batch.beneficiaries} 位，` : '';
   const time = [batch.arrive_window ? `建议寄达：${batch.arrive_window}。` : '', batch.deadline ? `接龙截止：${plainDate(batch.deadline)}。` : ''].join('');
-  return [`【${batch.code}】${canteen.name}筹物`, `${ben}需要：${demand}。`, time || null,
+  const first = batch.kind === '特殊' && batch.title
+    ? `【${batch.code}】${batch.title}${batch.story ? `——${batch.story}` : ''}`
+    : `【${batch.code}】${canteen.name}筹物`;
+  return [first, `${batch.kind === '特殊' ? canteen.name + '，' : ''}${ben}需要：${demand}。`, time || null,
     batch.recv_address ? `寄到：${recvLine(batch)}（志愿者取回后送到食堂）` : null,
-    `请在接龙表里填，或在本群接龙。寄出后点这个链接登记一下，包裹到没到、用在哪，都能在这里看到：${baseUrl}/b/${batch.slug}`].filter(Boolean).join('\n');
+    `点这个链接可以直接认捐，也可以照旧在接龙表里填、在本群接龙。寄出后在同一个链接登记一下，包裹到没到、用在哪，都能看到：${baseUrl}/b/${batch.slug}`].filter(Boolean).join('\n');
+}
+// 截止日期读成「2026-12-10」：中心页面上选的是这种；老数据里有「12月5日」这种，按筹集日期那年算。读不出来的当没写
+function deadlineDay(batch) {
+  const s = String(batch.deadline || '').trim();
+  let m;
+  if ((m = /^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?$/.exec(s))) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if ((m = /^(\d{1,2})\s*[-/月]\s*(\d{1,2})\s*日?$/.exec(s))) return `${String(batch.collect_date || '').slice(0, 4) || bjParts(new Date()).y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  return null;
+}
+// 还能不能在网上认捐：能就返回 null，不能就返回一句白话。截止日期当天还能认捐，第二天（北京时间）起关
+function pledgeClosed(batch, now = new Date()) {
+  if (batch.status !== '进行中') return '这一批已经结束了';
+  if (batch.pledge_status !== '进行中') return '这一批的接龙已经截止了';
+  const d = deadlineDay(batch);
+  if (d && fmtDay(now) > d) return `这一批 ${plainDate(d)} 已经截止了`;
+  return null;
 }
 // 到货清单（入库单）：一趟清点里这一批的包裹，只用核对过的实收；同名、同单位、同规格的加在一起
 function arrivalDraft(db, trip, batch, pkgs, baseUrl) {
@@ -377,5 +397,5 @@ function httpErr(status, msg) { const e = new Error(msg); e.status = status; ret
 module.exports = {
   STEPS, STEP_COL, REASONS, ANON, daysSince, fmtDay, fmtDate, fmtTime, parseArrival, parseQty, fmtQty, fmtQtyNoName, cnNum,
   matchDemand, parseTsv, parseSheet, looksLikeTable, advance, setFlag, flagsOf, tail4, isTailOnly,
-  summarize, publicPackage, displayName, stepDates, receiptText, noticeDraft, recvLine, arrivalDraft, summaryDraft, toCsv, pickupReminder, httpErr,
+  summarize, publicPackage, displayName, stepDates, receiptText, noticeDraft, deadlineDay, pledgeClosed, plainDate, recvLine, arrivalDraft, summaryDraft, toCsv, pickupReminder, httpErr,
 };
