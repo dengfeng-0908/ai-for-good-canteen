@@ -82,6 +82,10 @@ async function readStream(res) {
   return { out, usage };
 }
 
+// 文字发给模型前遮掉手机号、身份证号（图片靠上传的人在页面上涂黑）
+function maskText(t) {
+  return String(t).replace(/(?<!\d)1[3-9]\d{9}(?!\d)/g, '[手机号]').replace(/(?<![\dA-Za-z])\d{17}[\dXx](?![\dA-Za-z])/g, '[身份证号]');
+}
 // 返回 { result, model, ms, credits }。失败（连不上、出错、超时、读不懂）抛 502，提示手动填写；
 // err.credits 带上已知扣掉的积分（超时时不知道，为 null）
 async function call(kind, { imagePath, imageBuf, text }) {
@@ -89,7 +93,7 @@ async function call(kind, { imagePath, imageBuf, text }) {
   const content = [];
   const img = imageBuf || (imagePath ? fs.readFileSync(imagePath) : null);
   if (img) content.push({ type: 'image_url', image_url: { url: dataUrl(img) } });
-  content.push({ type: 'text', text: text ? `${img ? '补充文字' : '聊天文字'}：\n${text}` : '请读这张图。' });
+  content.push({ type: 'text', text: text ? `${img ? '补充文字' : '聊天文字'}：\n${maskText(text)}` : '请读这张图。' });
   const body = {
     model: model(), stream: true, stream_options: { include_usage: true }, reasoning_effort: 'low',
     messages: [{ role: 'system', content: PROMPTS[kind] }, { role: 'user', content }],
@@ -159,4 +163,4 @@ function normalize(kind, o) {
 }
 const FIELD = { 快递公司: 'courier', 运单号: 'waybill', 取件码: 'pickup_code', 取件地点: 'pickup_place', 状态: 'status_text', 时间: 'arrival_text', 送至: 'dest', 件数: 'piece', 品名: 'name', 数量: 'qty', 单位: 'unit', 规格: 'spec', 包裹序号: 'pkg', 捐赠人: 'donor', 方式: 'delivery' };
 
-module.exports = { call, configured, model, NOT_CONFIGURED, FAILED };
+module.exports = { call, configured, model, maskText, NOT_CONFIGURED, FAILED };

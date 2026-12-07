@@ -67,7 +67,7 @@ const DONOR_TAIL = '5678';
 
 // ---------- 假的 WorkBuddy 网关 ----------
 // 照真网关的样子：POST /.cloud/llm/chat/completions，要 x-wb-webapp-access-key，SSE 一块块回，最后一块带 usage.credit
-let wbMode = 'ok'; let wbCalls = 0;
+let wbMode = 'ok'; let wbCalls = 0; let wbLastBody = '';
 const WB_SHOT = { 包裹: S05.map(p => ({ 快递公司: p.courier, 运单号: p.waybill, 取件码: p.pickup_code, 取件地点: p.pickup_place, 时间: p.arrival_text })),
   // 单位写成字符串 "null"：真模型偶尔这样回（12-08 回归评测第 2 轮 s16），页面上不能显示成「null」
   物品: [{ 品名: '压榨一级花生油', 数量: '2', 单位: 'null', 规格: '5L', 包裹序号: null }], 不确定: ['包裹2.取件码'], 看不清: [] };
@@ -75,7 +75,7 @@ const WB_PLEDGE = { 认捐: [{ 捐赠人: '小鹿', 品名: '菜籽油', 数量:
 const wb = http.createServer((req, res) => {
   let body = ''; req.on('data', c => { body += c; });
   req.on('end', () => {
-    wbCalls++;
+    wbCalls++; wbLastBody = body;
     if (req.url !== '/.cloud/llm/chat/completions' || req.headers['x-wb-webapp-access-key'] !== 'fake-key') { res.writeHead(401); return res.end('{}'); }
     if (wbMode === 'error') { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"boom"}}'); }
     if (wbMode === 'slow') { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write(': waiting\n\n'); setTimeout(() => res.destroy(), 4000); return; }
@@ -144,7 +144,8 @@ async function main() {
     const pv2 = (await post(`/api/center/batch/${nb.id}/import/preview`, { text: sheet })).json;
     check('再粘一次，认出已经导入过的行', pv2.groups[0].rows.every(r => r.change === '已导入'));
     const chat = fs.readFileSync(path.join(__dirname, 'public/demo/s14_chat.txt'), 'utf8');
-    const cp = (await post(`/api/center/batch/${nb.id}/import/preview`, { text: chat })).json;
+    const cp = (await post(`/api/center/batch/${nb.id}/import/preview`, { text: chat + '\n小鹿：有事打我 13912345678' })).json;
+    check('群里文字发给模型前遮掉手机号', !wbLastBody.includes('13912345678') && wbLastBody.includes('[手机号]'));
     check('群里文字交 WorkBuddy 读成 2 条认捐，带积分', cp.kind === 'chat' && cp.rows.length === 2 && cp.rows[0].donor === '小鹿' && cp.rows[1].unit === '袋' && cp.credits === 0.05, JSON.stringify(cp).slice(0, 200));
     await post(`/api/center/batch/${nb.id}/import/commit`, { source: 'chat', rows: [
       { donor: '小鹿', item: '菜籽油', qty_raw: '两桶', qty: 2, unit: '桶', change: '新增' },
@@ -231,6 +232,9 @@ async function main() {
     await post(`/api/vol/pkg/${pA.id}/count-start`, {}, { token: volToken });
     const label = (await post('/api/vol/photo', { kind: 'label', image: JPEG, packageId: pA.id }, { token: volToken })).json.photoId;
     const goods = (await post('/api/vol/photo', { kind: 'goods', image: JPEG, packageId: pA.id }, { token: volToken })).json.photoId;
+    const callsBefore = wbCalls;
+    await post('/api/vol/recognize', { photoId: goods }, { token: volToken, expect: 400 });
+    check('物资照片不发给模型：志愿者拿物资照片去识别被拒，模型一次没调', wbCalls === callsBefore);
     await post(`/api/vol/pkg/${pA.id}/count`, { labelPhotoId: label, goodsPhotoIds: [], items: [{ name: '压榨一级花生油', qty: 2, unit: '桶' }] }, { token: volToken, expect: 400 });
     check('没拍物资照片不能提交', true);
     await post(`/api/vol/pkg/${pA.id}/count`, { labelPhotoId: label, goodsPhotoIds: [goods], items: [{ name: '压榨一级花生油', qty: '', unit: '桶' }] }, { token: volToken, expect: 400 });
