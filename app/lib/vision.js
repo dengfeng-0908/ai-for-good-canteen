@@ -126,7 +126,8 @@ async function call(kind, { imagePath, imageBuf, text }) {
   return { result: normalize(kind, out), model: model(), ms: Date.now() - t0, credits: usage ? usage.credit ?? null : null };
 }
 
-const s = v => (v == null || v === '' ? null : String(v).trim());
+// 模型偶尔把「没有」写成字符串 "null"，当成没读到
+const s = v => (v == null || /^(|null|none|undefined)$/i.test(String(v).trim()) ? null : String(v).trim());
 // 统一成页面用的字段；不确定的字段路径换成页面字段名
 function normalize(kind, o) {
   const unc = new Set();

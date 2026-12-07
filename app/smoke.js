@@ -69,7 +69,8 @@ const DONOR_TAIL = '5678';
 // 照真网关的样子：POST /.cloud/llm/chat/completions，要 x-wb-webapp-access-key，SSE 一块块回，最后一块带 usage.credit
 let wbMode = 'ok'; let wbCalls = 0;
 const WB_SHOT = { 包裹: S05.map(p => ({ 快递公司: p.courier, 运单号: p.waybill, 取件码: p.pickup_code, 取件地点: p.pickup_place, 时间: p.arrival_text })),
-  物品: [{ 品名: '压榨一级花生油', 数量: '2', 单位: null, 规格: '5L', 包裹序号: null }], 不确定: ['包裹2.取件码'], 看不清: [] };
+  // 单位写成字符串 "null"：真模型偶尔这样回（12-08 回归评测第 2 轮 s16），页面上不能显示成「null」
+  物品: [{ 品名: '压榨一级花生油', 数量: '2', 单位: 'null', 规格: '5L', 包裹序号: null }], 不确定: ['包裹2.取件码'], 看不清: [] };
 const WB_PLEDGE = { 认捐: [{ 捐赠人: '小鹿', 品名: '菜籽油', 数量: 2, 单位: '桶' }, { 捐赠人: '阿May', 品名: '大米', 数量: 2, 单位: '袋' }], 不确定: [], 看不清: [] };
 const wb = http.createServer((req, res) => {
   let body = ''; req.on('data', c => { body += c; });
@@ -165,6 +166,7 @@ async function main() {
     const ph = (await post(`/api/pub/batch/${slug}/photo`, { image: JPEG })).json.photoId;
     const rec = (await post(`/api/pub/batch/${slug}/recognize`, { photoIds: [ph] }, { ip: '192.0.2.1' })).json;
     check('识别 s05：两个包裹、运单号对、拿不准的字段标出来', rec.card.packages.length === 2 && rec.card.packages[1].waybill === S05[1].waybill && rec.card.uncertain.includes('packages.1.pickup_code') && rec.credits === 0.05);
+    check('模型把没写的单位回成字符串 "null"：当成没读到，不显示「null」', rec.card.items[0].unit === null, JSON.stringify(rec.card.items[0]));
     wbMode = 'error';
     const recErr = await post(`/api/pub/batch/${slug}/recognize`, { photoIds: [ph] }, { ip: '192.0.2.1', expect: 502 });
     check('识别服务出错：提示「识别没成功，请手动填写」', recErr.json.error === '识别没成功，请手动填写');
