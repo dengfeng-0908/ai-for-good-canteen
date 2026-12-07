@@ -34,14 +34,18 @@
 id="验收自查抽-10-笔对账合规扫描未取包裹进清单三份改写样例">验收自查：抽
 10 笔对账、合规扫描、未取包裹进清单、三份改写样例</h1>
 <p>由 <code>app/tools/acceptance.js</code> 生成（代码 <code>demo</code>
-分支 dbf37ad，2026-12-08 00:22 北京时间）。在临时实例上用
+分支 ab99248，2026-12-08 01:08 北京时间）。在临时实例上用
 <code>tools/seed-demo.js</code>
 造和线上同一套示意数据，再照脚本里的示意剧本把柳溪1201
 剩下的包裹取件、清点、核对。数据全部是编的示意样例；草稿里的链接指向那个临时实例，线上打不开。</p>
 <p>结果：19 项检查，全部通过。</p>
 <h2 id="1-抽-10-笔对账">1. 抽 10 笔对账</h2>
 <p>机构的验收口径：抽 10
-笔，公示数和实收数对得上；对不上的要能指出差在哪一笔。下表每一行是一个包裹，「计入公示」只算中心核对过的。</p>
+笔，公示数和实收数对得上；对不上的要能指出差在哪一笔。这 10
+笔是挑的，不是随机抽的：柳溪1201 照剧本走完的 8 件加云岭1120 的 2
+件，有意覆盖一致、少了、没人登记后认领到认捐、留在待认领几种情况。下表每一行是一个包裹，「计入公示」只算中心核对过的。</p>
+<p>清点了、还没核对的：柳溪1201 申通快递 尾号 6372 食用油 1
+桶。它属于需求品类，但没算进下面的公示实收。</p>
 <table>
 <thead>
 <tr>
@@ -148,7 +152,7 @@ id="验收自查抽-10-笔对账合规扫描未取包裹进清单三份改写样
 <td>没人登记</td>
 <td>—</td>
 <td>—</td>
-<td>面粉 1 袋（10kg）</td>
+<td>食用油 1 桶（5L）</td>
 <td>没有登记可比</td>
 <td>对不上任何登记和认捐，进「待认领」</td>
 <td>已清点</td>
@@ -223,7 +227,7 @@ id="验收自查抽-10-笔对账合规扫描未取包裹进清单三份改写样
 <td>0 枚 + 2 盒</td>
 <td>实收 0 枚，另收到 1 盒（30枚装）、1
 盒（30枚），还有的在路上或等清点。每个包裹的记录：<a
-href="https://canteen-demo.duckdns.org/b/W7Sa703t">https://canteen-demo.duckdns.org/b/W7Sa703t</a></td>
+href="https://canteen-demo.duckdns.org/b/mJGOaZFn">https://canteen-demo.duckdns.org/b/mJGOaZFn</a></td>
 <td>是</td>
 <td>还没核对：极兔速递 尾号 6250（在路上，农家土鸡蛋 2
 盒（30枚装））</td>
@@ -245,7 +249,7 @@ href="https://canteen-demo.duckdns.org/b/W7Sa703t">https://canteen-demo.duckdns.
 <td>4 袋</td>
 <td>2 袋</td>
 <td>实收 2 袋，还有 2 袋在路上或等清点。每个包裹的记录：<a
-href="https://canteen-demo.duckdns.org/b/HcDuCfqJ">https://canteen-demo.duckdns.org/b/HcDuCfqJ</a></td>
+href="https://canteen-demo.duckdns.org/b/-uPeX-DD">https://canteen-demo.duckdns.org/b/-uPeX-DD</a></td>
 <td>是</td>
 <td>—</td>
 </tr>
@@ -275,11 +279,11 @@ href="https://canteen-demo.duckdns.org/b/HcDuCfqJ">https://canteen-demo.duckdns.
 <h2 id="4-三份改写样例">4. 三份改写样例</h2>
 <p>都是系统按记录写好的草稿，放在中心「待发消息」里，中心看过、改好再自己复制发出去；系统不自动往群里发。草稿用固定模板拼出来，不交给模型写，所以不会冒出替机构许诺的话。</p>
 <h3 id="到货清单入库单">到货清单（入库单）</h3>
-<pre class="text"><code>12 月 8 日柳溪村长辈食堂收到：压榨菜籽油 2 桶（5L）、东北珍珠大米 1 袋（10kg）、农家土鸡蛋 1 盒（30枚）、挂面 1 箱（每箱6斤）、食用油 1 桶（5L）。感谢九月、一位爱心人士、大橙子、小鹿。照片和进度：https://canteen-demo.duckdns.org/b/W7Sa703t</code></pre>
+<pre class="text"><code>12 月 8 日柳溪村长辈食堂收到：压榨菜籽油 2 桶（5L）、东北珍珠大米 1 袋（10kg）、农家土鸡蛋 1 盒（30枚）、挂面 1 箱（每箱6斤）、食用油 1 桶（5L）。感谢九月、一位爱心人士、大橙子、小鹿。照片和进度：https://canteen-demo.duckdns.org/b/mJGOaZFn</code></pre>
 <h3 id="回执">回执</h3>
-<pre class="text"><code>您为柳溪1201 寄的东北大米、农家土鸡蛋，包裹尾号 6205，12 月 8 日到站，12 月 8 日志愿者取件，12 月 8 日在柳溪村长辈食堂清点，实收 1 袋（10kg）、1 盒（30枚装）。照片见：https://canteen-demo.duckdns.org/b/W7Sa703t。谢谢您！</code></pre>
+<pre class="text"><code>您为柳溪1201 寄的东北大米、农家土鸡蛋，包裹尾号 6205，12 月 8 日到站，12 月 8 日志愿者取件，12 月 8 日在柳溪村长辈食堂清点，实收 1 袋（10kg）、1 盒（30枚装）。照片见：https://canteen-demo.duckdns.org/b/mJGOaZFn。谢谢您！</code></pre>
 <h3 id="累计公示">累计公示</h3>
-<pre class="text"><code>柳溪1201 截至 12 月 8 日：油需要 5 桶，认捐 2 桶，实收 4 桶；米需要 200 斤，认捐 0 斤，另认捐 2 袋，实收 0 斤，另收到 1 袋（10kg）、1 袋（10kg）；鸡蛋需要 300 枚，认捐 350 枚，实收 0 枚，另收到 1 盒（30枚装）、1 盒（30枚），还有的在路上或等清点。每个包裹的记录：https://canteen-demo.duckdns.org/b/W7Sa703t</code></pre>
+<pre class="text"><code>柳溪1201 截至 12 月 8 日：油需要 5 桶，认捐 2 桶，实收 4 桶；米需要 200 斤，认捐 0 斤，另认捐 2 袋，实收 0 斤，另收到 1 袋（10kg）、1 袋（10kg）；鸡蛋需要 300 枚，认捐 350 枚，实收 0 枚，另收到 1 盒（30枚装）、1 盒（30枚），还有的在路上或等清点。每个包裹的记录：https://canteen-demo.duckdns.org/b/mJGOaZFn</code></pre>
 </main>
 </body>
 </html>
