@@ -312,6 +312,44 @@ async function main() {
     check('清除「有问题」：标记没了，原因进操作记录', !pd.pkg.flags.includes('有问题') && pd.audit.some(a => a.field === '清除「有问题」的原因' && a.after === '驿站重新开柜，找到了' && a.before.includes('柜子打不开')));
     check('清除后离开「有问题」清单', !(await get('/api/center/lists')).json.mismatch.some(p => p.id === s07a.id));
 
+    console.log('中心代标「已取走」；「处理过的」');
+    const lists4 = (await get('/api/center/lists')).json;
+    const np = lists4.noPickup.find(p => p.waybill === '尾号1945'); // s06 第二件：12-04 到站
+    const npVol = lists4.noPickup.find(p => p.waybill === '尾号4417'); // s07 桃源村那件：留给志愿者自己取
+    const savedCookie = cookie; cookie = '';
+    const noLoginPick = await post(`/api/center/pkg/${np.id}/picked`, {}, { expect: 401 });
+    check('没登录不能代标已取走', noLoginPick.json.error === '请先登录');
+    await post(`/api/center/pkg/${np.id}/picked`, {}, { token: volToken, expect: 401 });
+    check('志愿者的链接也调不了中心代标', true);
+    cookie = savedCookie;
+    await post(`/api/center/pkg/${np.id}/picked`);
+    const npd = (await get(`/api/center/pkg/${np.id}`)).json;
+    const npAudit = npd.audit.find(a => a.field === 'status' && a.after === '已取');
+    check('中心代标后状态是「已取」，取件码不再显示', npd.pkg.status === '已取' && !npd.pkg.pickup_code && !npd.pkg.pickup_code_any);
+    check('操作记录写着中心代标：谁「中心」、状态 待取 → 已取、怎么来的「中心代标」', npAudit && npAudit.who === '中心' && npAudit.label === '状态' && npAudit.beforeText === '待取' && npAudit.how === '中心代标', JSON.stringify(npAudit));
+    check('代标后离开「没人取」', !(await get('/api/center/lists')).json.noPickup.some(p => p.id === np.id));
+    const tripNp = (await get('/api/vol/trip', { token: volToken })).json;
+    check('志愿者「在食堂清点」里有这件，实收空着、不带登记数', tripNp.packages.some(p => p.id === np.id && p.count === null) && noQty(tripNp.packages));
+    const dupPick = await post(`/api/center/pkg/${np.id}/picked`, {}, { expect: 409 });
+    check('已取的不能再代标，回一句白话', dupPick.json.error.includes('只有「待取」的才能标为已取走'), dupPick.json.error);
+    await post(`/api/center/pkg/${pA.id}/picked`, {}, { expect: 409 });
+    check('核对过的包裹也标不了', true);
+    // 志愿者自己取走一件到站满 3 天的：也算「处理过的」
+    if (npVol) await post(`/api/vol/pkg/${npVol.id}/picked`, {}, { token: volToken });
+    const hd = await get('/api/center/handled');
+    const hItems = hd.json.items;
+    const hOf = id => hItems.filter(x => x.pkg.id === id).flatMap(x => x.what);
+    check('处理过的：有中心认领，写成「认领到 阿May · 大米 …」', hOf(s06a.id).some(w => w.startsWith('认领到 阿May · 大米')), JSON.stringify(hOf(s06a.id)));
+    check('处理过的：有核对，选了先留在「对不上」的也写上', hOf(pA.id).some(w => w.startsWith('核对并公开，先留在「对不上」里继续跟进：少一桶')), JSON.stringify(hOf(pA.id)));
+    check('处理过的：有清除「有问题」，带原因', hOf(s07a.id).includes('清除「有问题」：驿站重新开柜，找到了'), JSON.stringify(hOf(s07a.id)));
+    check('处理过的：有中心代标已取走', hOf(np.id).some(w => w.startsWith('代标已取走')), JSON.stringify(hOf(np.id)));
+    check('处理过的：志愿者取走到站满 3 天的也在，到站不满 3 天的取件不算', (!npVol || hOf(npVol.id).some(w => w.startsWith('取走了'))) && !hOf(pA.id).some(w => w.startsWith('取走了')), JSON.stringify(npVol && hOf(npVol.id)));
+    check('处理过的：新的在前，每条有时间、谁、包裹', hItems.length >= 5 && hItems[0].pkg.id === (npVol ? npVol.id : np.id) && hItems.every(x => x.at && x.who && x.what.length && x.pkg.id), JSON.stringify(hItems.slice(0, 2)));
+    check('处理过的：没有手机号、取件码、尾号', !hd.text.includes(VOL_PHONE) && !hd.text.includes(DONOR_TAIL) && !ALL_CODES.some(c => hd.text.includes(c)) && !/phone/i.test(hd.text));
+    cookie = '';
+    check('处理过的：没登录拿不到', (await get('/api/center/handled', { expect: 401 })).status === 401);
+    cookie = savedCookie;
+
     console.log('到货清单、累计公示只算核对过的实收');
     await post(`/api/vol/pkg/${s07a.id}/picked`, {}, { token: volToken });
     for (const [pk, items] of [[pB, [{ name: '东北大米', qty: 2, unit: '袋', spec: '10kg' }, { name: '农家土鸡蛋', qty: 1, unit: '盒', spec: '30枚装' }]], [s07a, [{ name: '鸡蛋', qty: 30, unit: '枚' }]]]) {

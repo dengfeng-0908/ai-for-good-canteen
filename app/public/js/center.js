@@ -356,15 +356,39 @@ function draftCard(d) {
 
 // ---------- 待处理清单 ----------
 async function lists(tab) {
-  const L = await api.lists();
-  const T = [['nopickup', '没人取', L.noPickup], ['mismatch', '对不上 / 有问题', L.mismatch], ['unclaimed', '待认领', L.unclaimed]];
-  const cur = T.find(t => t[0] === tab) || T.find(t => t[2].length) || T[0];
-  const body = { nopickup: noPickupCard, mismatch: mismatchCard, unclaimed: unclaimedCard }[cur[0]];
+  const [L, H] = await Promise.all([api.lists(), api.handled()]);
+  const T = [['nopickup', '没人取', L.noPickup], ['mismatch', '对不上 / 有问题', L.mismatch], ['unclaimed', '待认领', L.unclaimed], ['handled', '处理过的', H.items]];
+  // 没指定页签时，打开第一个有待办的；「处理过的」不是待办，不自动打开
+  const cur = T.find(t => t[0] === tab) || T.slice(0, 3).find(t => t[2].length) || T[0];
   // 「没人取」页签下载的是所有还在待取的包裹（不只满 3 天的）
   const dl = { nopickup: ['waiting', '下载待领取清单（所有待取的）'], mismatch: ['mismatch', '下载差异表'], unclaimed: ['unclaimed', '下载待认领清单'] }[cur[0]];
-  show('#/lists', head('待处理清单', '包裹处理完（如已取件、已核对）会自动移出', dlBtn(api.exportUrl(dl[0]), dl[1])),
-    h('nav.tabs', {}, T.map(([k, t, arr]) => h('a', { href: `#/lists/${k}`, class: k === cur[0] ? 'on' : '' }, t, cnt(arr.length, true)))),
-    cur[2].length ? h('div.stack', {}, cur[2].map(body)) : empty('这张清单是空的', '没有要处理的包裹。'));
+  let body;
+  if (cur[0] === 'handled') body = H.items.length ? handledList(H.items) : empty('最近 30 天还没有处理过的', '认领、核对、清除「有问题」、标为已取走以后，会记在这里。');
+  else body = cur[2].length ? h('div.stack', {}, cur[2].map({ nopickup: noPickupCard, mismatch: mismatchCard, unclaimed: unclaimedCard }[cur[0]])) : empty('这张清单是空的', '没有要处理的包裹。');
+  show('#/lists', head('待处理清单', '处理完的会移到「处理过的」里', dl ? dlBtn(api.exportUrl(dl[0]), dl[1]) : null),
+    h('nav.tabs', {}, T.map(([k, t, arr]) => h('a', { href: `#/lists/${k}`, class: k === cur[0] ? 'on' : '' }, t, cnt(arr.length, k !== 'handled')))),
+    cur[0] === 'handled' ? h('p.small.muted', {}, `最近 ${H.days} 天，新的在前，最多 ${H.max} 条。点一行看这个包裹。`) : null,
+    body);
+  // 手机上页签一行放不下，横着滑；当前页签滑到看得见的地方
+  const on = app.querySelector('.tabs a.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+// 处理过的：什么时候、谁、做了什么、哪个包裹。电脑上是表，手机上每行变一张小卡
+function handledList(items) {
+  return h('section.card.flush', {}, h('table.table.cards.handled', {},
+    h('thead', {}, h('tr', {}, ['时间', '谁', '做了什么', '哪个包裹', ''].map((t, i) => h('th', { class: i === 4 ? 'r' : '', style: ['width:12%', 'width:14%', 'width:42%', 'width:28%', 'width:4%'][i] }, t)))),
+    h('tbody', {}, items.map(x => clickRow(`#/pkg/${x.pkg.id}`,
+      td('时间', h('span.num', {}, x.at)), td('谁', x.who),
+      td('做了什么', h('div', {}, x.what.map(w => h('div', {}, w)))),
+      td('哪个包裹', h('div', {}, h('div', {}, pkgTitle(x.pkg)), h('div.sub', {}, [x.pkg.canteen, `现在：${x.pkg.status}`].filter(Boolean).join(' · ')))),
+      h('td.r.act', {}, deskArr()))))));
+}
+// 中心代标已取走：先弹确认；标完回到原来的页面，提示去「处理过的」里找
+async function markPicked(id, btn) {
+  if (!(await confirmSheet('标为已取走？', '志愿者忘了在手机上点、电话里说已经取了，中心可以替志愿者标。标了以后不再显示取件码，这件会出现在志愿者手机上的「在食堂清点」里；清点和实收还是由志愿者在食堂填。', '已取走'))) return;
+  await guard(async () => {
+    await api.markPicked(id);
+    if (location.hash.startsWith('#/lists')) history.replaceState(null, '', '#/lists/nopickup'); // 卡片移走后还停在「没人取」
+    await route(); toast('已标为取走，可在「处理过的」里找到'); }, btn);
 }
 // 下载表格：WPS、Excel 直接打开
 const dlBtn = (href, text = '下载表格') => h('a.btn.secondary.sm.dl-btn', { href, download: '' }, uiIcon('download', 15), text);
@@ -376,7 +400,10 @@ function noPickupCard(p) {
     p.volunteer ? h('div.row', {}, h('span', {}, '志愿者 ', h('b', {}, p.volunteer.name)),
       p.volunteer.phone ? h('a.btn.secondary.sm', { href: `tel:${p.volunteer.phone}` }, `打电话 ${p.volunteer.phone}`) : h('span.faint', {}, '（没留电话）'))
       : h('div.note.bad', {}, '这家食堂还没有志愿者，', h('a', { href: '#/people' }, '去生成专属链接')),
-    p.reminder ? [h('div.draft-text', {}, p.reminder), h('div.row', {}, h('button.btn.sm', { type: 'button', onclick: e => copy(p.reminder, e.currentTarget, '已复制，去微信发给志愿者') }, uiIcon('copy', 15), '复制提醒发微信'))] : null);
+    p.reminder ? h('div.draft-text', {}, p.reminder) : null,
+    h('div.row', {}, p.reminder ? h('button.btn.sm', { type: 'button', onclick: e => copy(p.reminder, e.currentTarget, '已复制，去微信发给志愿者') }, uiIcon('copy', 15), '复制提醒发微信') : null,
+      h('button.btn.secondary.sm', { type: 'button', onclick: e => markPicked(p.id, e.currentTarget) }, '已取走'),
+      h('span.small.muted', {}, '志愿者说已经取了、只是忘了点，就点这个')));
 }
 function mismatchCard(p) {
   const canVerify = p.status === '已清点';
@@ -449,6 +476,7 @@ async function pkg(id) {
     goods.length || labels.length ? h('section.card', {}, h('div.card-head', {}, h('h2', {}, '照片'), h('span.right.small.muted', {}, '勾选的照片会发到公开进度页，有人脸请取消勾选')),
       goods.length ? h('div.thumbs', {}, checks.map(c => c.box)) : h('p.small.muted', {}, '还没有物资照片'),
       labels.length ? h('details.more', {}, h('summary', {}, `截图 / 面单照片 ${labels.length} 张（只给中心看，不能公开）`), h('div.body', {}, h('div.thumbs', {}, labels.map(ph => h('a', { href: ph.url, target: '_blank' }, h('img', { src: ph.url, alt: ph.kind })))))) : null) : null,
+    p.status === '待取' ? pickedBox(id) : null,
     p.flags.includes('待认领') && p.status !== '核对过' ? claimBox(id, d, top) : null,
     canVerify ? verifyBox(id, d, p, checks, top) : null,
     p.flags.includes('有问题') ? clearProblemBox(id, p) : null,
@@ -478,6 +506,11 @@ function recommend(top, sel) {
   sel.addEventListener('change', sync); sync();
   return h('div.recommend', {}, h('span.t', {}, '可能对应的认捐：', h('b', {}, `${top.donor} · ${top.item} ${top.qty ?? ''}${top.unit || ''}`), h('span.small.muted', {}, `（${top.why}）`)), btn);
 }
+function pickedBox(id) {
+  return h('section.card.bar-blue', {}, h('h2', {}, '志愿者已经取走了？'),
+    h('p.small.muted', {}, '志愿者忘了在手机上点「已取」、电话里说已经取了，中心可以替志愿者标。只标这一步，清点和实收还是由志愿者在食堂填。'),
+    h('div', {}, h('button.btn', { type: 'button', onclick: e => markPicked(id, e.currentTarget) }, '已取走')));
+}
 function claimBox(id, d, top) {
   const sel = pledgeSelect(d, '选一条认捐', null);
   return h('section.card.bar-purple', {}, h('h2', {}, '确认是谁寄的'),
@@ -485,7 +518,7 @@ function claimBox(id, d, top) {
     recommend(top, sel), field('对应哪条认捐', sel),
     h('div', {}, h('button.btn', { type: 'button', onclick: e => guard(async () => {
       if (!sel.value) return toast('先选一条认捐', true);
-      await api.claim(id, +sel.value); await route(); toast('已认领');
+      await api.claim(id, +sel.value); await route(); toast('已认领，可在「待处理 → 处理过的」里找到');
     }, e.currentTarget) }, '认领到这条认捐')));
 }
 function verifyBox(id, d, p, checks, top) {
@@ -501,7 +534,7 @@ function verifyBox(id, d, p, checks, top) {
     field('结论', concl, { optional: !p.flags.includes('数量对不上') }),
     h('div.row', {}, h('button.btn', { type: 'button', onclick: e => guard(async () => {
       const r = await api.verify(id, { batchId: +batchSel.value, registrationId: regSel.value || null, pledgeId: pledgeSel.value || null, publicPhotoIds: checks.filter(x => x.cb.checked).map(x => x.ph.id), keepMismatch: keep.checked, conclusion: concl.value.trim() });
-      await route(); toast(r.receipt ? '已核对，回执写好了' : '已核对');
+      await route(); toast(`${r.receipt ? '已核对，回执写好了' : '已核对'}；可在「待处理 → 处理过的」里找到`);
     }, e.currentTarget) }, '确认核对并公开'), h('span.small.muted', {}, '点了以后，清点数和勾选的照片出现在公开进度页，同时写好回执。')));
 }
 function clearProblemBox(id, p) {
@@ -511,7 +544,7 @@ function clearProblemBox(id, p) {
     field('为什么清除', reason),
     h('div', {}, h('button.btn.secondary', { type: 'button', onclick: e => guard(async () => {
       if (!reason.value.trim()) { reason.focus(); return toast('请写一句原因', true); }
-      await api.clearProblem(id, reason.value.trim()); await route(); toast('已清除，原因记进了操作记录');
+      await api.clearProblem(id, reason.value.trim()); await route(); toast('已清除，原因记进了操作记录；可在「待处理 → 处理过的」里找到');
     }, e.currentTarget) }, '清除标记')));
 }
 // 改包裹信息：每改一个字段都进操作记录。状态不在这里改

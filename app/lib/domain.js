@@ -168,14 +168,15 @@ function parseSheet(text) {
 }
 
 // ---------- 状态 ----------
-function advance(db, actor, pkg, to) {
+// how：操作记录里「怎么来的」，默认「人填」；中心替志愿者标已取时写「中心代标」
+function advance(db, actor, pkg, to, how) {
   const cur = STEPS.indexOf(pkg.status);
   const nxt = STEPS.indexOf(to);
   if (nxt < 0) throw httpErr(400, '没有这个状态');
   if (nxt <= cur) throw httpErr(409, `包裹已经是「${pkg.status}」，状态只能往前走`);
   const at = db.now();
   db.run(`UPDATE packages SET status = ?, ${STEP_COL[to]} = ? WHERE id = ?`, to, at, pkg.id);
-  db.audit(actor, 'package', pkg.id, 'status', pkg.status, to);
+  db.audit(actor, 'package', pkg.id, 'status', pkg.status, to, how);
   pkg.status = to; pkg[STEP_COL[to]] = at;
   return at;
 }

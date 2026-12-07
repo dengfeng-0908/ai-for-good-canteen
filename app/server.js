@@ -996,6 +996,65 @@ on('POST', '/api/center/pkg/:id/clear-problem', (req, { id }, body) => {
   });
   return { ok: true };
 });
+// 中心代标「已取」：志愿者忘了在手机上点、电话里说已经取了，中心替志愿者标。只推进这一步，
+// 不记成志愿者点的（picked_by 空着），清点和实收照旧由志愿者在食堂做
+on('POST', '/api/center/pkg/:id/picked', (req, { id }) => {
+  const a = needCenter(req); const p = pkgById(id);
+  if (p.status !== '待取') throw httpErr(409, `这个包裹现在是「${p.status}」，只有「待取」的才能标为已取走`);
+  db.tx(() => D.advance(db, a, p, '已取', '中心代标'));
+  return { ok: true, status: '已取' };
+});
+// 处理过的：最近 30 天中心处理过的事，加上志愿者取走到站满 3 天的包裹（从「没人取」里移走的）。
+// 从操作记录和核对表里拼，不另建表；同一个包裹同一分钟里的几条合成一条，新的在前，最多 100 条
+const HANDLED_DAYS = 30, HANDLED_MAX = 100;
+function handled() {
+  const since = new Date(Date.now() - HANDLED_DAYS * 86400000).toISOString();
+  const pkgs = new Map();
+  const pkgOf = id => { if (!pkgs.has(id)) pkgs.set(id, db.get('SELECT * FROM packages WHERE id = ?', id)); return pkgs.get(id); };
+  const ev = [];
+  const who = x => (x.actor_name && x.actor_name !== x.role ? `${x.role} ${x.actor_name}` : x.role);
+  for (const x of db.all(`SELECT * FROM audit WHERE entity = 'package' AND at >= ? AND (
+      (field = 'pledge_id' AND how = '中心认领') OR field = '清除「有问题」的原因' OR (field = 'status' AND after = '已取')) ORDER BY id`, since)) {
+    const p = pkgOf(x.entity_id); if (!p) continue;
+    let what = null;
+    if (x.field === 'pledge_id') {
+      const pl = db.get('SELECT donor_name, item, qty_raw, qty, unit FROM pledges WHERE id = ?', +x.after);
+      // 接龙原话里带单位（「两桶」）就照原话；只有数字的（「60」）用数量加单位
+      const q = pl && (pl.qty_raw && /[^\d.\s]/.test(pl.qty_raw) ? pl.qty_raw : pl.qty != null ? `${pl.qty} ${pl.unit || ''}` : pl.qty_raw || '');
+      what = pl ? `认领到 ${pl.donor_name || '？'} · ${pl.item || ''} ${q}`.trim() : '认领到一条认捐';
+    } else if (x.field === '清除「有问题」的原因') what = `清除「有问题」：${x.after}`;
+    else if (x.how === '中心代标') what = '代标已取走（志愿者没在手机上点）';
+    else {
+      // 志愿者自己点的已取：只算到站满 3 天的那些（原来在「没人取」里）
+      const days = D.daysSince(p.arrival_at || p.waiting_at, new Date(x.at));
+      if (days == null || days < 3) continue;
+      what = `取走了（已到站 ${days} 天）`;
+    }
+    ev.push({ at: x.at, who: who(x), what, pkgId: p.id });
+  }
+  for (const v of db.all('SELECT * FROM verifications WHERE at >= ? ORDER BY id', since)) {
+    const what = `核对并公开${v.keep_mismatch ? '，先留在「对不上」里继续跟进' : ''}${v.conclusion ? `：${v.conclusion}` : ''}`;
+    ev.push({ at: v.at, who: v.by_name || '中心', what, pkgId: v.package_id });
+  }
+  ev.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  // 同一个包裹、同一分钟：合成一条
+  const merged = [];
+  const byKey = new Map();
+  for (const e of ev) {
+    const key = `${e.pkgId}|${e.at.slice(0, 16)}`;
+    const m = byKey.get(key);
+    if (m) { if (!m.who.includes(e.who)) m.who.push(e.who); m.what.push(e.what); m.at = e.at; continue; }
+    const n = { at: e.at, who: [e.who], what: [e.what], pkgId: e.pkgId };
+    byKey.set(key, n); merged.push(n);
+  }
+  const canteens = Object.fromEntries(db.all('SELECT id, name FROM canteens').map(c => [c.id, c.name]));
+  return merged.reverse().slice(0, HANDLED_MAX).map(m => {
+    const p = pkgOf(m.pkgId);
+    return { at: D.fmtTime(m.at), who: m.who.join('、'), what: m.what,
+      pkg: { id: p.id, courier: p.courier, waybill: p.waybill, status: p.status, canteen: canteens[p.canteen_id] || null } };
+  });
+}
+on('GET', '/api/center/handled', req => { needCenter(req); return { days: HANDLED_DAYS, max: HANDLED_MAX, items: handled() }; });
 // 核对：一次确认归属、清点结果和公开哪些照片
 on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
   const a = needCenter(req);

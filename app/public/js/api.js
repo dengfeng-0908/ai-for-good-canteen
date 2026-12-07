@@ -69,6 +69,8 @@ export const center = {
   editPkg: (id, fields, items) => post(`/api/center/pkg/${id}/edit`, { fields, items }),
   claim: (id, pledgeId) => post(`/api/center/pkg/${id}/claim`, { pledgeId }),
   clearProblem: (id, reason) => post(`/api/center/pkg/${id}/clear-problem`, { reason }),
+  markPicked: id => post(`/api/center/pkg/${id}/picked`),
+  handled: () => get('/api/center/handled'),
   drafts: () => get('/api/center/drafts'),
   draftSent: id => post(`/api/center/draft/${id}/sent`),
 };
