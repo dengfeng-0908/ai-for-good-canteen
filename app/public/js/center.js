@@ -104,7 +104,7 @@ async function overview() {
                 td('物资', h('div.need-pills', {}, b.lines.map(l => {
                   const tip = `已认捐 ${l.pledged} / 需要 ${l.qty} ${l.unit}，食堂已收到 ${l.arrived ?? 0} ${l.unit}${l.otherUnits ? `；另有 ${l.otherUnits} 条认捐单位不同，没算进来，进批次页可以算进去` : ''}`;
                   return h('span.need-pill', { class: l.pledged >= l.qty ? 'full' : 'short', tabindex: '0', 'data-tip': tip, 'aria-label': tip },
-                    `${l.name} ${l.pledged}/${l.qty} ${l.unit}`, l.pledged >= l.qty ? ' · 已满' : '', l.otherUnits ? `（另有 ${l.otherUnits} 条没算进来）` : '');
+                    `${l.name} ${l.pledged}/${l.qty} ${l.unit}`, l.pledged >= l.qty ? ' · 已满' : '', l.otherUnits ? `（${l.otherUnits} 条单位不同）` : '');
                 }))),
                 td('', dots(b)),
                 h('td.r.act', {}, h('a.btn.sm', { href: `#/batch/${b.id}` }, '进入', deskArr())));

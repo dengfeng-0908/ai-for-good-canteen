@@ -467,7 +467,7 @@ details.timeline > summary::-webkit-details-marker { display: none; }
 .thanks .got { color: var(--ink-2); font-size: 15px; }
 .thanks-hint { text-align: center; color: var(--ink-2); font-size: 15px; }
 
-/* ---------- 中心：左侧白色浮层侧栏（照样张 C1）；手机上收成顶部一行 + 菜单 ---------- */
+/* ---------- 中心：左侧白色浮层侧栏（照样张 C1）；窄于 1100px（平板、手机）收成顶部一行 + 菜单 ---------- */
 .shell { max-width: var(--page-max); margin: 0 auto; display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 20px; padding: 16px 20px 0; align-items: start; }
 .shell > .page { max-width: none; margin: 0; padding: 4px 0 96px; gap: 20px; }
 .side { position: sticky; top: 16px; background: var(--bg-surface); border-radius: 24px; box-shadow: var(--shadow-card); padding: 18px 14px 14px; display: flex; flex-direction: column; gap: 14px; min-height: calc(100vh - 32px - 28px); }
@@ -486,7 +486,7 @@ details.timeline > summary::-webkit-details-marker { display: none; }
 .nav-badge.soft { background: var(--bg-groove); color: var(--ink-2); }
 .side-foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 8px; }
 .side-foot button.nav-link { width: 100%; font: inherit; font-weight: 600; font-size: 15px; background: none; border: 0; cursor: pointer; }
-@media (max-width: 899px) {
+@media (max-width: 1099px) {
   .shell { display: block; padding: 0; }
   .shell > .page { padding: var(--sp-4) var(--sp-4) 96px; gap: var(--sp-4); }
   .side { position: sticky; top: 0; z-index: 30; min-height: 0; border-radius: 0; padding: 8px 12px 8px 16px; gap: 0; box-shadow: 0 1px 0 var(--line); }
@@ -497,10 +497,10 @@ details.timeline > summary::-webkit-details-marker { display: none; }
   .side-foot { margin-top: 4px; }
   .nav-link { min-height: 50px; font-size: 17px; }
 }
-/* 总览：中间待办四卡 + 进行中批次；右栏「最近处理」（电脑够宽时） */
+/* 总览：中间待办四卡 + 进行中批次；右栏「最近处理」（宽于 1400px 时，窄了放到最下面） */
 .ov { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .ov-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-@media (min-width: 1240px) { .ov { grid-template-columns: minmax(0, 1fr) 300px; } .recent { position: sticky; top: 16px; } }
+@media (min-width: 1400px) { .ov { grid-template-columns: minmax(0, 1fr) 284px; } .recent { position: sticky; top: 16px; } }
 .page-h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; }
 @media (max-width: 767px) { .page-h1 { font-size: 26px; } }
 .todo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
@@ -521,8 +521,8 @@ details.timeline > summary::-webkit-details-marker { display: none; }
 .need-pill.full { background: var(--brand-soft); color: var(--brand-ink); }
 .mode-volunteer .need-pill { font-size: 16px; }
 /* 包裹进度：五步每步一个圆点，点下面写这一步现在有几件（0 件是空心）。一批里的包裹各在不同的步，不画成整批走到哪 */
-.dots { display: flex; align-items: flex-start; min-width: 250px; }
-.dot-step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; font-size: 12px; color: var(--ink-3); min-width: 46px; }
+.dots { display: flex; align-items: flex-start; min-width: 215px; }
+.dot-step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; font-size: 12px; color: var(--ink-3); min-width: 43px; }
 .dot-step + .dot-step::before { content: ""; position: absolute; top: 7px; right: 50%; width: 100%; height: 2px; background: var(--bg-groove); }
 .dot-step i { position: relative; z-index: 1; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #C9D0D8; }
 .dot-step.has i { background: var(--brand); box-shadow: none; }
@@ -533,7 +533,6 @@ details.timeline > summary::-webkit-details-marker { display: none; }
 .dots-total { font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
 .batch-row-name { display: flex; align-items: center; gap: 12px; }
 .batch-row-name .ico-tile { width: 40px; height: 40px; }
-.batch-row-name .strong { white-space: nowrap; }
 .table td.act { white-space: nowrap; width: 1%; }
 .sys-footer { display: flex; flex-wrap: wrap; gap: 6px 20px; justify-content: space-between; font-size: 13px; color: var(--ink-3); padding-top: var(--sp-2); }
 .sys-footer .hot { color: var(--st-mismatch-fg); font-weight: 600; }
