@@ -61,7 +61,7 @@ function shipTo(r) {
 function enough(name, ew) {
   const it = ew.items.find(x => x.name === name);
   return h('div.need-redirect', {}, h('p', {}, '这一样已经够了，暂时不需要再寄。已经寄出的照常登记。'),
-    it ? it.batches.map(o => h('a.redirect-link', { href: `/b/${o.slug}` }, h('span', {}, h('b', {}, o.canteen), `还差 ${o.short} ${o.unit}${o.name}，去看看`))) : null);
+    it ? it.batches.map(o => h('a.redirect-link', { href: `/b/${o.slug}` }, h('span', {}, h('b', {}, o.canteen), ` 还差 ${o.short} ${o.unit}${o.name}`))) : null);
 }
 
 async function home() {

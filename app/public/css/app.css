@@ -330,7 +330,7 @@ details.more > .body { display: flex; flex-direction: column; gap: var(--sp-3); 
 .need-redirect { margin-top: 2px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-subtle); display: flex; flex-direction: column; gap: 6px; font-size: var(--text-sm); color: var(--ink-2); }
 .redirect-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--bg-surface); border: 1px solid var(--brand-line); color: var(--brand); font-size: var(--text-sm); font-weight: 600; text-decoration: none; }
 .redirect-link b { color: var(--ink-1); }
-.redirect-link::after { content: "›"; font-size: 20px; line-height: 1; }
+.redirect-link::after { content: "去看看 ›"; white-space: nowrap; flex-shrink: 0; }
 .receipt { background: var(--brand-soft); border: 1px solid var(--brand-line); border-radius: var(--radius-md); padding: 12px; white-space: pre-wrap; font-size: var(--text-sm); line-height: 1.6; }
 .pkg-line { display: flex; align-items: center; gap: var(--sp-3); }
 .pkg-line .main { flex: 1; min-width: 0; }

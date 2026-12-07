@@ -90,7 +90,7 @@ function canteenTotals(rows) {
     h('section.card.flush', {}, h('table.table.cards', {},
       h('thead', {}, h('tr', {}, ['食堂', '批次数', '核对过的包裹', '实收合计', '最近一批'].map((t, i) => h('th', { class: i && i !== 3 ? 'r' : '' }, t)))),
       h('tbody', {}, rows.map(c => h('tr', {},
-        td('食堂', h('b', {}, c.canteen)), h('td.r.num', { 'data-label': '批次数' }, c.batches), h('td.r.num', { 'data-label': '核对过的包裹' }, c.verified),
+        td('食堂', h('b', {}, c.canteen)), h('td.r.num', { 'data-label': '批次数' }, c.batches), h('td.r.num', { 'data-label': '已核对包裹' }, c.verified),
         td('实收合计', c.items.length ? h('div.need-pills', {}, c.items.map(i => h('span.need-pill', {}, itemText(i)))) : h('span.faint', {}, '还没有')),
         h('td.r.num', { 'data-label': '最近一批' }, c.lastDate || '—'))))))];
 }

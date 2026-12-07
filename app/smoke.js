@@ -311,7 +311,7 @@ async function main() {
     check('这趟都核对过了：到货清单把两个包裹的实收合在一起，致谢写到人', v7.arrival.length === 1 && v7.arrival[0].includes('东北大米 2 袋（10kg）') && v7.arrival[0].includes('鸡蛋 30 枚') && v7.arrival[0].includes('小鹿') && v7.arrival[0].includes(eggPledge.donor_name), JSON.stringify(v7.arrival));
     const sum4 = (await post(`/api/center/batch/${nb.id}/summary-draft`)).json;
     check('核对以后累计公示的实收跟着变；单位不同的另列，不硬换算', sum4.text.includes('实收 30 枚，另收到 1 盒（30枚装）') && sum4.id === sum1.id, sum4.text);
-    check('单位混着时只说有没有：「还有的在路上或等清点」', sum4.text.includes('另收到 1 盒（30枚装），还有的在路上或等清点'), sum4.text);
+    check('单位混着时只说有没有：按单位分开比，鸡蛋还有在路上的，米认捐 2 袋收到 2 袋就不写', sum4.text.includes('另收到 1 盒（30枚装），还有的在路上或等清点') && sum4.text.includes('另认捐 2 袋，实收 0 斤，另收到 2 袋（10kg）；'), sum4.text);
     drafts = (await get('/api/center/drafts')).json;
     check('每趟只出一条到货清单', drafts.filter(d => d.kind === '到货清单').length === 2);
 

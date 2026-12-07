@@ -333,9 +333,13 @@ function summaryDraft(db, batch, baseUrl, now = new Date()) {
     const gap = Math.max(0, L.pledged - L.arrived);
     const bad = Math.min(gap, lack[i].get(L.unit) || 0);
     if (L.otherUnits.length || L.arrivedOther.length) {
-      // 单位混着，数不好算，只说有没有
+      // 单位混着，数不好算，只说有没有：按单位分开比认捐和实收
+      const left = new Map([[L.unit, gap - bad]]);
+      for (const o of L.otherUnits) if (o.unit) left.set(o.unit, (left.get(o.unit) || 0) + (Number(o.qty) || 0));
+      for (const o of L.arrivedOther) if (left.has(o.unit)) left.set(o.unit, left.get(o.unit) - (Number(o.qty) || 0));
+      for (const [u, n] of lack[i]) if (u !== L.unit && left.has(u)) left.set(u, left.get(u) - n);
       if ([...lack[i].values()].some(n => n > 0)) t += '，有对不上的还在查';
-      if (gap > bad) t += '，还有的在路上或等清点';
+      if ([...left.values()].some(n => n > 0)) t += '，还有的在路上或等清点';
     } else {
       if (bad > 0) t += `，差的 ${bad} ${L.unit}还在查`;
       if (gap > bad) t += `，还有 ${gap - bad} ${L.unit}在路上或等清点`;
