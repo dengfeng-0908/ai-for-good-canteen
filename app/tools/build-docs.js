@@ -10,7 +10,7 @@ const OUT = path.join(DOCS, 'site');
 const GH = 'https://github.com/dengfeng-0908/ai-for-good-canteen/blob/main/';
 const PAGES = [
   ['pitch.md', '项目 Pitch'], ['usage.md', '使用说明'], ['usage-volunteer.md', '取件和清点 · 一页说明'],
-  ['test-record.md', '测试记录'], ['test/acceptance-20261208.md', '验收自查记录'],
+  ['test-record.md', '测试记录'], ['test/acceptance-20261207.md', '验收自查记录'],
 ];
 const built = new Set(PAGES.map(([f]) => f));
 const nav = depth => {

@@ -4,7 +4,7 @@
 // 做法：起一个临时实例（临时端口、临时数据目录），用 tools/seed-demo.js 造和线上同一套示意数据，
 // 再照下面的示意剧本把柳溪1201 剩下的包裹取件、清点、核对；然后抽 10 笔逐笔对，
 // 把累计公示里的数和逐笔加总比，把对外的文字、公开接口和导出表格扫一遍。结果写成 Markdown。
-// 运行（在 Mac 上，造数据要 sips）：cd app && node tools/acceptance.js --out ../docs/test/acceptance-20261208.md
+// 运行（在 Mac 上，造数据要 sips）：cd app && node tools/acceptance.js --out ../docs/test/acceptance-YYYYMMDD.md
 'use strict';
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
