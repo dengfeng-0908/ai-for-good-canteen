@@ -1,6 +1,16 @@
 // 页面通用小工具：拼元素、提示条、底部弹层（代替浏览器自带的 confirm / prompt）、照片压缩、手指涂黑、可原位改的识别卡片。
 import { logo } from './icons.js';
 
+const UI_ICONS = {
+  download: '<g class="dl-arr"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/></g><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+};
+export function uiIcon(name, size = 15, cls = '') {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg class="ico btn-ico ico-${name}${cls ? ' ' + cls : ''}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${UI_ICONS[name] || ''}</svg>`;
+  return t.content.firstElementChild;
+}
+
 export function h(tag, attrs = {}, ...kids) {
   const [name, ...cls] = tag.split('.');
   const el = document.createElement(name || 'div');
@@ -138,7 +148,8 @@ export async function maskEditor(file) {
   return { canvas, undo, dataUrl: () => canvas.toDataURL('image/jpeg', 0.85) };
 }
 
-// 复制：按钮上直接显示「已复制」两秒
+// 复制：按钮上直接显示「已复制」两秒，恢复时保留原有图标子节点
+const copySaved = new WeakMap();
 export async function copy(text, btn, doneText = '已复制') {
   let ok = true;
   try { await navigator.clipboard.writeText(text); }
@@ -148,7 +159,15 @@ export async function copy(text, btn, doneText = '已复制') {
     ta.remove();
   }
   if (!ok) return toast('复制不了，请长按文字自己复制', true);
-  if (btn) { const old = btn.textContent; btn.textContent = '✓ ' + doneText; setTimeout(() => { btn.textContent = old; }, 2000); } else toast(doneText);
+  if (btn) {
+    if (!copySaved.has(btn)) copySaved.set(btn, [...btn.childNodes]);
+    clearTimeout(btn._copyT);
+    btn.textContent = '✓ ' + doneText;
+    btn._copyT = setTimeout(() => {
+      const saved = copySaved.get(btn);
+      if (saved) { btn.replaceChildren(...saved); copySaved.delete(btn); }
+    }, 2000);
+  } else toast(doneText);
 }
 
 // ---------- 状态 ----------

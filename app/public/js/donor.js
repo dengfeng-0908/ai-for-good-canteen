@@ -1,7 +1,7 @@
 // 捐赠人：批次链接 = 公开进度页 + 登记入口。不登录，可匿名。
 import { donor as api } from './api.js';
 import { icon, heroArt } from './icons.js';
-import { h, $, mount, toast, clearToast, guard, demoBar, maskEditor, cardEditor, statusTag, statusName, topbar, stickyBar, stepsBar, field, pickFile, copy } from './ui.js';
+import { h, $, mount, toast, clearToast, guard, demoBar, maskEditor, cardEditor, statusTag, statusName, topbar, stickyBar, stepsBar, field, pickFile, copy, uiIcon } from './ui.js';
 
 // 食堂已收到：同单位的加总；单位不同的（比如需求按枚、收到 1 盒）原样列出
 const recvText = l => [l.arrived || !l.arrivedOther.length ? `${l.arrived} ${l.unit}` : null,
@@ -27,7 +27,7 @@ function pkgItem(p, mine) {
   const last = STEPS.filter(s => p.steps[s]).pop();
   const name = `${p.courier || '快递'}${p.tail ? ' · 尾号 ' + p.tail : '（无运单号）'}`;
   const now = STEPS.indexOf(p.status);
-  return h('div', {},
+  return h('div.pkg-item', {},
     h('details.timeline', {},
       h('summary', {}, h('div.pkg-line', {},
         h('div.main', {}, h('div.t', {}, name), h('div.s', {}, [p.who, last ? p.steps[last].replace(/\s/g, '') : null].filter(Boolean).join(' · '))),
@@ -43,7 +43,7 @@ function receiptBox(p) {
   const text = p.receipt.replace(location.origin + location.pathname, '').replace(/照片见：\s*。?/, '');
   return h('div.stack.tight', { style: 'margin-top:8px' },
     h('div.receipt', {}, h('b', {}, '收到回执'), '\n', text.trim()),
-    h('div.row', {}, h('button.btn.secondary.sm', { type: 'button', onclick: e => copy(p.receipt, e.currentTarget) }, '复制回执')));
+    h('div.row', {}, h('button.btn.secondary.sm', { type: 'button', onclick: e => copy(p.receipt, e.currentTarget) }, uiIcon('copy', 15), '复制回执')));
 }
 
 // 寄到这里：地址单独一行，电话点了直接打，一键复制成一行
@@ -55,14 +55,16 @@ function shipTo(r) {
       r.phone ? h('span.right', {}, h('a.btn.secondary.sm', { href: `tel:${r.phone.replace(/[^\d+]/g, '')}` }, icon('phone', 16), '打电话 ', h('span.mono', {}, r.phone))) : null),
     h('div.ship-addr', {}, r.address),
     r.name ? h('div.meta', {}, h('span', {}, '收件人 ', h('b', {}, r.name))) : null,
-    h('button.btn.outline.block', { type: 'button', onclick: e => copy(line, e.currentTarget, '已复制，粘到购物软件的收货地址里') }, '复制收件信息'),
+    h('button.btn.outline.block', { type: 'button', onclick: e => copy(line, e.currentTarget, '已复制，粘到购物软件的收货地址里') }, uiIcon('copy', 16), '复制收件信息'),
     h('p.small.muted', {}, '包裹寄到这个服务点，志愿者取回后送到食堂。'));
 }
 // 已经够了的那样：原位说一句；别的食堂还缺的话列出来
 function enough(name, ew) {
   const it = ew.items.find(x => x.name === name);
   return h('div.need-redirect', {}, h('p', {}, '这一样已经够了，暂时不需要再寄。已经寄出的照常登记。'),
-    it ? it.batches.map(o => h('a.redirect-link', { href: `/b/${o.slug}` }, h('span', {}, h('b', {}, o.canteen), ` 还差 ${o.short} ${o.unit}${o.name}`))) : null);
+    it ? it.batches.map(o => h('a.redirect-link', { href: `/b/${o.slug}` },
+      h('span', {}, h('b', {}, o.canteen), ` 还差 ${o.short} ${o.unit}${o.name}`),
+      h('span.go-cta', { 'aria-hidden': 'true' }, '去看看 ', h('span.arr', {}, '›')))) : null);
 }
 
 async function home() {
@@ -91,9 +93,10 @@ async function home() {
       h('div', {}, h('h2.ico-title', {}, icon('heart-handshake', 22), '还差多少'), h('p.small.muted', { style: 'margin-top:4px' }, '按认捐算；「食堂已收到」是清点、核对过的数')),
       h('div', {}, b.demand.map(d => {
         const full = d.pledged >= d.qty; const pct = q => `${Math.min(100, d.qty ? q / d.qty * 100 : 0)}%`;
+        const tip = `已认捐 ${d.pledged} / 需要 ${d.qty} ${d.unit}，食堂已收到 ${recvText(d)}`;
         return h('div.need-line', {},
           h('div.need-top', {}, h('span.name', {}, d.name), h('span.state', { class: full ? 'full' : 'short' }, full ? [icon('circle-check', 16), '已经够了'] : `还差 ${d.qty - d.pledged} ${d.unit}`)),
-          h('div.meter', { role: 'img', 'aria-label': `已认捐 ${d.pledged} / 需要 ${d.qty} ${d.unit}` }, h('i', { style: `width:${pct(d.pledged)}` })),
+          h('div.meter', { role: 'img', tabindex: '0', 'data-tip': tip, 'aria-label': tip }, h('i', { style: `width:${pct(d.pledged)}` })),
           h('div.need-nums', {}, h('span', {}, '已认捐 ', h('b', {}, `${d.pledged} / ${d.qty}`), ` ${d.unit}`), h('span', {}, '食堂已收到 ', h('b', {}, recvText(d))),
             d.otherUnits.length ? h('span.other', {}, '另有 ', d.otherUnits.map(o => `${o.qty ?? '?'} ${o.unit || ''}`).join('、'), `（待折算成${d.unit}）`) : null),
           full ? enough(d.name, ew) : null);

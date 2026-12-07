@@ -1,6 +1,6 @@
 // 特效层（纯装饰），改自组员的特效层（12-07），按 Gemini 的精简方案和小克1 的任务书删减：
 // 只留 ① 完成时放一次暖色彩带 ② 中心总览待办数 350ms 滚上去 ③ 进度条、分段条出现时生长一次（CSS，见 app.css「特效」）
-// ④ 捐赠人首屏头图飘一轮小爱心（约 4 秒就停） ⑤ 中心电脑端待办卡鼠标聚光（只要光，不倾斜）。
+// ④ 捐赠人首屏头图飘一轮小爱心（约 4 秒就停） ⑤ 中心电脑端待办卡鼠标聚光（只要光，不倾斜） ⑥ 电脑端顶部导航与页签指示条切换时滑过去。
 // 不做：滚动浮现、按钮波纹、卡片倾斜、无限循环的流光 / 呼吸光 / 脉冲。志愿者页面只有完成彩带。
 // 总开关：系统设了减少动态效果、无头浏览器（navigator.webdriver，截图用）、网址带 ?nofx=1，任一命中整层关掉，<html> 加 .no-fx。
 // 录演示 GIF 时网址带 ?fx=force 可绕过 navigator.webdriver（只在这里认）。
@@ -73,8 +73,9 @@ const hearts = safe(el => {
 });
 
 // ---------- 中心电脑端：待办卡鼠标聚光（只设光的位置，不倾斜） ----------
+const fineHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const spot = () => {
-  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  if (!fineHover) return;
   let cur = null;
   const leave = c => { c.style.removeProperty('--mx'); c.style.removeProperty('--my'); };
   document.addEventListener('pointermove', safe(e => {
@@ -87,6 +88,41 @@ const spot = () => {
   }), { passive: true });
 };
 
+// ---------- 中心电脑端：导航与页签底下的指示条切换时滑过去 ----------
+const tabPos = new Map();
+const tabKey = bar => {
+  if (bar.classList.contains('nav-links')) return 'nav';
+  const a = bar.querySelector('a[href]');
+  if (!a) return '';
+  const href = a.getAttribute('href') || '';
+  const m = href.match(/^#\/(batch\/\d+|lists|drafts)/);
+  return m ? m[1] : href;
+};
+const syncTabBar = safe((bar, animate = true) => {
+  if (!fineHover) return;
+  const key = tabKey(bar); if (!key) return;
+  const on = bar.querySelector('.on');
+  if (!on) { bar.classList.remove('fx-ind', 'fx-ind-init'); tabPos.delete(key); return; }
+  const x = on.offsetLeft, w = on.offsetWidth;
+  if (!w) return;
+  const prev = tabPos.get(key);
+  tabPos.set(key, { x, w });
+  bar.classList.add('fx-ind', 'fx-ind-init');
+  if (animate && prev && (prev.x !== x || prev.w !== w)) {
+    bar.style.setProperty('--ind-x', `${prev.x}px`);
+    bar.style.setProperty('--ind-s', String(prev.w / 100));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      bar.classList.remove('fx-ind-init');
+      bar.style.setProperty('--ind-x', `${x}px`);
+      bar.style.setProperty('--ind-s', String(w / 100));
+    }));
+  } else {
+    bar.style.setProperty('--ind-x', `${x}px`);
+    bar.style.setProperty('--ind-s', String(w / 100));
+    requestAnimationFrame(() => bar.classList.remove('fx-ind-init'));
+  }
+});
+
 // ---------- 接到页面上：每次页面重画，对新出现的节点各做一遍 ----------
 if (!off) {
   const scan = safe(root => {
@@ -94,6 +130,7 @@ if (!off) {
     const all = sel => [...(root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
     all('.todo-card .n').forEach(countUp);
     all('.batch-hero').forEach(hearts);
+    all('.nav-links, .tabs').forEach(b => syncTabBar(b, true));
     all('[data-celebrate]').forEach(el => { if (!el.dataset.fxc) { el.dataset.fxc = '1'; setTimeout(celebrate, 220); } });
   });
   const app = document.getElementById('app');
@@ -102,4 +139,5 @@ if (!off) {
     scan(app);
   }
   if (document.body.classList.contains('wide')) spot();
+  if (fineHover) window.addEventListener('resize', safe(() => document.querySelectorAll('.nav-links.fx-ind, .tabs.fx-ind').forEach(b => syncTabBar(b, false))), { passive: true });
 }
