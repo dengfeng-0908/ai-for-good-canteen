@@ -267,7 +267,9 @@ function receiptText(db, p, baseUrl) {
   const items = c ? JSON.parse(c.items) : [];
   const names = [...new Set(items.map(i => i.name).filter(Boolean))].join('、') || '物资';
   const arr = p.arrival_at || p.waiting_at;
-  const parts = [`您为${b.code} 寄的${names}，包裹尾号 ${tail4(p.waybill) || '（无）'}`];
+  // 没记运单号的包裹（只有取件码）不写尾号
+  const parts = [`您为${b.code} 寄的${names}`];
+  if (tail4(p.waybill)) parts.push(`包裹尾号 ${tail4(p.waybill)}`);
   if (arr) parts.push(`${fmtDate(arr)}到站`);
   if (p.picked_at) parts.push(`${fmtDate(p.picked_at)}志愿者取件`);
   if (p.counted_at) parts.push(`${fmtDate(p.counted_at)}在${cn.name}清点`);

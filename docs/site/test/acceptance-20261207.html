@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>验收自查记录 · 长辈食堂物资登记与对账</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <link rel="stylesheet" href="/static/css/docs.css" />
+</head>
+<body>
+<nav class="doc-nav"><a class="brand" href="/try">长辈食堂 · 物资登记与对账</a><span><a href="../pitch.html">项目 Pitch</a><a href="../usage.html">使用说明</a><a href="../test-record.html">测试记录</a><a href="/try">打开演示 ›</a></span></nav>
+<main>
+<h1 id="验收自查抽-10-笔对账合规扫描三份改写样例">验收自查：抽 10
+笔对账、合规扫描、三份改写样例</h1>
+<p>由 <code>app/tools/acceptance.js</code> 生成（代码 <code>demo</code>
+分支 77c84a9，2026-12-07 23:39 北京时间）。在临时实例上用
+<code>tools/seed-demo.js</code>
+造和线上同一套示意数据，再照脚本里的示意剧本把柳溪1201
+剩下的包裹取件、清点、核对。数据全部是编的示意样例；草稿里的链接指向那个临时实例，线上打不开。</p>
+<p>结果：17 项检查，全部通过。</p>
+<h2 id="1-抽-10-笔对账">1. 抽 10 笔对账</h2>
+<p>机构的验收口径：抽 10
+笔，公示数和实收数对得上；对不上的要能指出差在哪一笔。下表每一行是一个包裹，「计入公示」只算中心核对过的。</p>
+<table>
+<thead>
+<tr>
+<th>批次</th>
+<th>包裹</th>
+<th>谁寄的</th>
+<th>登记的</th>
+<th>关联的认捐</th>
+<th>实收</th>
+<th>差异</th>
+<th>原因和处理</th>
+<th>状态</th>
+<th>计入公示</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>柳溪1201</td>
+<td>韵达快递 尾号 3421</td>
+<td>小鹿</td>
+<td>压榨一级花生油 2 桶（5L）</td>
+<td>小鹿 菜籽油 2 桶</td>
+<td>压榨一级花生油 1 桶（5L）</td>
+<td>压榨一级花生油 少 1 桶</td>
+<td>清点：少了，箱子里只有一桶；中心留在「对不上」清单继续跟进</td>
+<td>核对过</td>
+<td>计入</td>
+</tr>
+<tr>
+<td>柳溪1201</td>
+<td>申通快递 尾号 6205</td>
+<td>小鹿</td>
+<td>东北大米 1 袋（10kg）、农家土鸡蛋 1 盒（30枚装）</td>
+<td>小鹿 鸡蛋 30 枚</td>
+<td>东北大米 1 袋（10kg）、农家土鸡蛋 1 盒（30枚装）</td>
+<td>一致</td>
+<td>—</td>
+<td>核对过</td>
+<td>计入</td>
+</tr>
+<tr>
+<td>柳溪1201</td>
+<td>韵达快递（没有运单号）</td>
+<td>九月</td>
+<td>压榨菜籽油 2 桶（5L）</td>
+<td>—</td>
+<td>压榨菜籽油 2 桶（5L）</td>
+<td>一致</td>
+<td>—</td>
+<td>核对过</td>
+<td>计入</td>
+</tr>
+<tr>
+<td>柳溪1201</td>
+<td>中通快递（没有运单号）</td>
+<td>一位爱心人士</td>
+<td>东北珍珠大米 1 袋（10kg）</td>
+<td>—</td>
+<td>东北珍珠大米 1 袋（10kg）</td>
+<td>一致</td>
+<td>—</td>
+<td>核对过</td>
+<td>计入</td>
+</tr>
+<tr>
+<td>柳溪1201</td>
+<td>申通快递（没有运单号）</td>
+<td>九月</td>
+<td>农家土鸡蛋 1 盒（30枚）</td>
+<td>九月 鸡蛋 30 枚</td>
+<td>农家土鸡蛋 1 盒（30枚）</td>
+<td>一致</td>
+<td>—</td>
+<td>核对过</td>
+<td>计入</td>
+</tr>
+<tr>
+<td>柳溪1201</td>
+<td>中通快递 尾号 4417</td>
+<td>大橙子</td>
+<td>挂面 2 箱（每箱6斤）</td>
+<td>—</td>
+<td>挂面 1 箱（每箱6斤）</td>
+<td>挂面 少 1 箱</td>
+<td>清点：少了，只到了一箱（示意）；中心结论：捐赠人回复另一箱分开寄，到了再单独登记（示意）</td>
+<td>核对过</td>
+<td>计入</td>
+</tr>
+<tr>
+<td>柳溪1201</td>
+<td>中通快递（没有运单号）</td>
+<td>小鹿（认捐）</td>
+<td>—</td>
+<td>小鹿 菜籽油 2 桶</td>
+<td>食用油 1 桶（5L）</td>
+<td>没有登记可比</td>
+<td>—</td>
+<td>核对过</td>
+<td>计入</td>
+</tr>
+<tr>
+<td>柳溪1201</td>
+<td>申通快递 尾号 6372</td>
+<td>没人登记</td>
+<td>—</td>
+<td>—</td>
+<td>面粉 1 袋（10kg）</td>
+<td>没有登记可比</td>
+<td>对不上任何登记和认捐，进「待认领」</td>
+<td>已清点</td>
+<td>不计入</td>
+</tr>
+<tr>
+<td>云岭1120</td>
+<td>中通快递 尾号 0101</td>
+<td>山茶</td>
+<td>菜籽油 2 桶（5L）</td>
+<td>—</td>
+<td>菜籽油 2 桶（5L）</td>
+<td>一致</td>
+<td>—</td>
+<td>核对过</td>
+<td>计入</td>
+</tr>
+<tr>
+<td>云岭1120</td>
+<td>韵达快递 尾号 0102</td>
+<td>山茶</td>
+<td>大米 2 袋（10kg）</td>
+<td>—</td>
+<td>大米 2 袋（10kg）</td>
+<td>一致</td>
+<td>—</td>
+<td>核对过</td>
+<td>计入</td>
+</tr>
+</tbody>
+</table>
+<p>累计公示里写的数，和上面逐笔加总（只加核对过的）比：</p>
+<table>
+<thead>
+<tr>
+<th>批次</th>
+<th>物资</th>
+<th>需要</th>
+<th>认捐</th>
+<th>逐笔加总的实收</th>
+<th>累计公示里写的</th>
+<th>对得上</th>
+<th>认捐和实收差在哪几笔</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>柳溪1201</td>
+<td>油</td>
+<td>5 桶</td>
+<td>2 桶</td>
+<td>4 桶</td>
+<td>实收 4 桶</td>
+<td>是</td>
+<td>核对后少了：韵达快递 尾号 3421（小鹿，压榨一级花生油 少 1 桶）</td>
+</tr>
+<tr>
+<td>柳溪1201</td>
+<td>米</td>
+<td>200 斤</td>
+<td>0 斤</td>
+<td>0 斤 + 2 袋</td>
+<td>实收 0 斤，另收到 1 袋（10kg）、1 袋（10kg）</td>
+<td>是</td>
+<td>—</td>
+</tr>
+<tr>
+<td>柳溪1201</td>
+<td>鸡蛋</td>
+<td>300 枚</td>
+<td>350 枚</td>
+<td>0 枚 + 2 盒</td>
+<td>实收 0 枚，另收到 1 盒（30枚装）、1
+盒（30枚），还有的在路上或等清点。每个包裹的记录：<a
+href="https://canteen-demo.duckdns.org/b/H1p8T5s">https://canteen-demo.duckdns.org/b/H1p8T5s</a>_</td>
+<td>是</td>
+<td>还没核对：极兔速递 尾号 6250（在路上，农家土鸡蛋 2
+盒（30枚装））</td>
+</tr>
+<tr>
+<td>云岭1120</td>
+<td>油</td>
+<td>4 桶</td>
+<td>4 桶</td>
+<td>2 桶</td>
+<td>实收 2 桶，还有 2 桶在路上或等清点</td>
+<td>是</td>
+<td>—</td>
+</tr>
+<tr>
+<td>云岭1120</td>
+<td>米</td>
+<td>4 袋</td>
+<td>4 袋</td>
+<td>2 袋</td>
+<td>实收 2 袋，还有 2 袋在路上或等清点。每个包裹的记录：<a
+href="https://canteen-demo.duckdns.org/b/dANLxnd8">https://canteen-demo.duckdns.org/b/dANLxnd8</a></td>
+<td>是</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-合规扫描">2. 合规扫描</h2>
+<p>把对外的东西都扫一遍：公开接口（募捐广场、每一批的批次页和筹满推荐、「我登记的包裹」、尾号找回）、中心「待发消息」里的全部草稿、中心能下载的全部表格。</p>
+<ul>
+<li>公开接口和对外草稿里没有手机号（批次主动公开的收件电话除外）：扫了
+29 份，没有命中。</li>
+<li>公开接口和对外草稿里没有取件码：扫了 29 份，没有命中。</li>
+<li>公开接口和对外草稿里没有完整运单号（只露后 4 位）：扫了 29
+份，没有命中。</li>
+<li>公开接口和对外草稿里没有捐赠人手机尾号：扫了 29 份，没有命中。</li>
+<li>导出的表格里没有手机号、手机尾号、取件码：扫了 7 份，没有命中。</li>
+<li>对外草稿里没有替机构许诺的话（保证、承诺、一定会、全年、保障、确保）：扫了
+18 份，没有命中。</li>
+</ul>
+<p>这些规矩在 <code>npm run smoke</code> 里也有逐条断言（见测试记录第 2
+节）；这里是在整套示意数据走完以后再总扫一遍。</p>
+<h2 id="3-三份改写样例">3. 三份改写样例</h2>
+<p>都是系统按记录写好的草稿，放在中心「待发消息」里，中心看过、改好再自己复制发出去；系统不自动往群里发。草稿用固定模板拼出来，不交给模型写，所以不会冒出替机构许诺的话。</p>
+<h3 id="到货清单入库单">到货清单（入库单）</h3>
+<pre class="text"><code>12 月 7 日柳溪村长辈食堂收到：压榨菜籽油 2 桶（5L）、东北珍珠大米 1 袋（10kg）、农家土鸡蛋 1 盒（30枚）、挂面 1 箱（每箱6斤）、食用油 1 桶（5L）。感谢九月、一位爱心人士、大橙子、小鹿。照片和进度：https://canteen-demo.duckdns.org/b/H1p8T5s_</code></pre>
+<h3 id="回执">回执</h3>
+<pre class="text"><code>您为柳溪1201 寄的东北大米、农家土鸡蛋，包裹尾号 6205，12 月 7 日到站，12 月 7 日志愿者取件，12 月 7 日在柳溪村长辈食堂清点，实收 1 袋（10kg）、1 盒（30枚装）。照片见：https://canteen-demo.duckdns.org/b/H1p8T5s_。谢谢您！</code></pre>
+<h3 id="累计公示">累计公示</h3>
+<pre class="text"><code>柳溪1201 截至 12 月 7 日：油需要 5 桶，认捐 2 桶，实收 4 桶；米需要 200 斤，认捐 0 斤，另认捐 2 袋，实收 0 斤，另收到 1 袋（10kg）、1 袋（10kg）；鸡蛋需要 300 枚，认捐 350 枚，实收 0 枚，另收到 1 盒（30枚装）、1 盒（30枚），还有的在路上或等清点。每个包裹的记录：https://canteen-demo.duckdns.org/b/H1p8T5s_</code></pre>
+</main>
+</body>
+</html>

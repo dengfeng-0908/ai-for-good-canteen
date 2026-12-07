@@ -391,9 +391,11 @@ function pkgTab(id, list, filter) {
     ['transit', '在路上', p => p.status === '在路上'], ['flag', '异常', p => p.flags.length > 0]];
   const cur = F.find(f => f[0] === filter) || F[0];
   const shown = list.filter(cur[2]);
+  const normal = list.filter(p => p.normal);
   return h('div.stack', {},
     h('div.row', {}, h('div.filters.grow', {}, F.map(([k, t, fn]) => h('a.filter', { href: `#/batch/${id}/packages/${k}`, class: k === cur[0] ? 'on' : '', style: 'text-decoration:none' }, `${t} ${list.filter(fn).length}`))),
       dlBtn(api.exportUrl('packages', id))),
+    cur[0] === 'verify' && normal.length ? bulkBox(id, normal) : null,
     shown.length ? h('section.card.flush', {}, h('table.table.cards', {},
       h('thead', {}, h('tr', {}, ['快递与运单', '取件点与取件码', '捐赠人', '状态', '标记', '来源', ''].map(t => h('th', {}, t)))),
       h('tbody', {}, shown.map(p => clickRow(`#/pkg/${p.id}`,
@@ -405,6 +407,21 @@ function pkgTab(id, list, filter) {
         td('标记', h('div.tags', {}, flagTags(p.flags), p.batch_candidate ? h('span.tag.pickup', {}, '待确认批次') : null)),
         td('来源', h('span.sub', {}, p.source)),
         h('td.r.act', {}, h('a.btn.sm', { href: `#/pkg/${p.id}`, class: p.status === '已清点' ? '' : 'secondary' }, p.status === '已清点' ? '去核对' : '查看', deskArr()))))))) : empty('这一类没有包裹', null, null, 'package-open'));
+}
+// 正常件一次核对：列出是哪几件、登记和实收各是多少，让人扫一眼再点；照片没逐张看过，先不公开
+function bulkBox(id, normal) {
+  const go = e => guard(async () => {
+    if (!(await confirmSheet(`一次核对这 ${normal.length} 件？`, '核对后实收数出现在公开进度页，回执一起写好。照片先不公开，要公开的点进包裹勾选。', '确认核对'))) return;
+    const r = await api.verifyNormal(id, normal.map(p => p.id));
+    await route();
+    toast([`已核对 ${r.verified} 件，回执写好了 ${r.receipts} 份`, r.arrival.length ? '到货清单也写好了' : null, r.skipped ? `${r.skipped} 件有了新情况，没一起核对` : null].filter(Boolean).join('；'));
+  }, e.currentTarget);
+  return h('section.card.bulk', {},
+    h('div.ico-title', {}, tile('clipboard-check', 'sm'), h('h2', {}, `对得上的正常件 ${normal.length} 件`)),
+    h('p.small.muted', {}, '有人登记，食堂清点的数和登记的一样，没有任何标记。可以一次核对完。'),
+    h('ul.bulk-list', {}, normal.map(p => h('li', {}, h('b', {}, pkgName(p)), h('span', {}, p.who || '—'), h('span', {}, (p.items || []).map(itemText).join('、'))))),
+    h('div.bulk-go', {}, h('button.btn', { type: 'button', onclick: go }, `一次核对这 ${normal.length} 件`),
+      h('span.small.muted', {}, '照片先不公开；数量不一样、有标记、没人登记的件不在这里，还是一件一件看。')));
 }
 const SOURCE = { table: '在线表', chat: '群里文字' };
 // 网上认捐乱填的：中心作废，进度跟着回落，记操作记录
@@ -564,7 +581,9 @@ async function pkg(id) {
       h('div.photo-sec', {},
         h('div', {}, h('h2', {}, '物资照片'), h('div.small.muted', { style: 'margin-top:4px' }, `共 ${goods.length} 张`)),
         goods.length ? h('div.thumbs', {}, checks.map(c => c.box)) : h('p.small.muted', {}, '还没有物资照片'),
-        h('p.ps-note', {}, '勾上的照片在核对后发到公开进度页；照到人脸的请取消勾选。')),
+        h('div.ps-note', {}, p.status === '核对过' ? [h('p', {}, '勾上的照片显示在公开进度页；照到人脸的请取消勾选。'), goods.length ? h('button.btn.secondary.sm', { type: 'button', onclick: e => guard(async () => {
+          const r = await api.pkgPhotos(id, checks.filter(x => x.cb.checked).map(x => x.ph.id)); await route(); toast(r.changed ? '公开的照片改好了' : '没有改动');
+        }, e.currentTarget) }, '保存公开设置') : null] : '勾上的照片在核对后发到公开进度页；照到人脸的请取消勾选。')),
       labels.length ? h('details.more', {}, h('summary', {}, `截图 / 面单照片 ${labels.length} 张（只给中心看，不能公开）`), h('div.body', {}, h('div.thumbs', {}, labels.map(ph => h('a', { href: ph.url, target: '_blank' }, h('img', { src: ph.url, alt: ph.kind })))))) : null) : null,
     p.status === '待取' ? pickedBox(id) : null,
     p.flags.includes('待认领') && p.status !== '核对过' ? claimBox(id, d, top) : null,

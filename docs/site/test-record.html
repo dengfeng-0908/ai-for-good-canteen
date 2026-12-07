@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>测试记录 · 长辈食堂物资登记与对账</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <link rel="stylesheet" href="/static/css/docs.css" />
+</head>
+<body>
+<nav class="doc-nav"><a class="brand" href="/try">长辈食堂 · 物资登记与对账</a><span><a href="pitch.html">项目 Pitch</a><a href="usage.html">使用说明</a><a href="test-record.html">测试记录</a><a href="/try">打开演示 ›</a></span></nav>
+<main>
+<h1 id="测试记录同一批示意样例">测试记录（同一批示意样例）</h1>
+<p>这份记录对应演示流程用到的同一批示意样例，记这几件事：识别在 6
+份样例上跑了两轮的实测结果、后端接口与业务规矩的自动化冒烟测试、抽 10
+笔对账和合规扫描的验收自查，以及单笔操作的界面步数和待补的真机计时表。项目对外和
+Pitch 里引用的测试数字都以这里为准。</p>
+<p>测试用的图片和文字全部来自仓库 <code>samples/</code> 和
+<code>app/public/demo/</code>，是我们按真实格式自己编的示意图，人名、电话、村镇和单号均为虚构，右上角标有「示意」，不含任何真实个人信息。</p>
+<hr />
+<h2 id="1-识别准确率评测">1. 识别准确率评测</h2>
+<h3 id="评测办法与口径">评测办法与口径</h3>
+<ul>
+<li><strong>评测时间与环境</strong>：2026-12-07
+下午，在线上同一套代码（<code>app/lib/vision.js</code>、<code>app/lib/domain.js</code>）和同一个模型上连跑两轮。原始输出保存在
+<a
+href="test/vision-eval-20261207-r1.txt">test/vision-eval-20261207-r1.txt</a>
+和 <a
+href="test/vision-eval-20261207-r2.txt">test/vision-eval-20261207-r2.txt</a>。</li>
+<li><strong>模型与接法</strong>：服务端经 WorkBuddy
+模型网关（<code>/.cloud/llm/chat/completions</code>，SSE 流式返回）调用
+<code>glm-5.3-flash</code>，设
+<code>reasoning_effort: low</code>，单次超时上限 30
+秒。在线接龙表（制表符文本）由代码按表头直接解析，不调模型。</li>
+<li><strong>样本量</strong>：<code>samples/</code> 共 16
+张示意图，本次评测跑了演示流程用到的 <strong>6
+份</strong>——<code>s05</code> 订单列表截图、<code>s06</code>
+取件短信截图、<code>s07</code> 取件短信截图、<code>s08</code>
+正面平拍面单、<code>s14</code> 群聊口头认捐文字（送
+<code>app/public/demo/s14_chat.txt</code>，与中心「导入接龙」粘群聊文字走同一条路）、<code>s13</code>
+在线接龙表（送 <code>app/public/demo/s13_sheet.tsv</code>）。</li>
+<li><strong>逐字段比对口径</strong>（见
+<code>app/vision-eval.js</code>）：去空白、统一中英文括号与乘号、忽略大小写后和
+<code>samples/truth.json</code> 逐项比对（线上服务本身不读
+<code>truth.json</code>）。图里原本没有的字段，标准答案和输出都是
+<code>null</code> 才算对；多读出包裹、物品或认捐行会额外计错。
+<ul>
+<li>截图（<code>s05</code>、<code>s06</code>、<code>s07</code>）：每个包裹比
+5 项（快递公司、运单号、取件码、取件地点、时间），每样物品比 4
+项（品名、数量、单位、规格）。</li>
+<li>面单（<code>s08</code>）：每个包裹比 4
+项（快递公司、运单号、送至、件数；「送至」按提示词要求只取到村和食堂一级，含村名和「长辈食堂」算对），每样物品比
+4 项（品名、数量、单位、规格）。</li>
+<li>群聊接龙文字（<code>s14</code>）：每条认捐比 4
+项（捐赠人、物品、数量、单位；如「两桶」拆成数量 <code>2</code>、单位
+<code>桶</code>，并忽略中心模板回复和闲聊）。</li>
+<li>在线接龙表（<code>s13</code>）：含合并单元格，按表头解析每条认捐比 3
+项（捐赠人、物品、数量；「寄送地址和收件人」列按隐私规则不导入）。</li>
+</ul></li>
+</ul>
+<h3 id="两轮实测结果">两轮实测结果</h3>
+<table>
+<thead>
+<tr>
+<th>样例</th>
+<th>类型与走法</th>
+<th style="text-align: right;">字段数</th>
+<th style="text-align: right;">第 1 轮对几个</th>
+<th style="text-align: right;">第 1 轮用时</th>
+<th style="text-align: right;">第 1 轮积分</th>
+<th style="text-align: right;">第 2 轮对几个</th>
+<th style="text-align: right;">第 2 轮用时</th>
+<th style="text-align: right;">第 2 轮积分</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>s05</code></td>
+<td>订单列表截图（2 包裹 + 3 物品，调模型）</td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">22/22</td>
+<td style="text-align: right;">6.8 秒</td>
+<td style="text-align: right;">0.06</td>
+<td style="text-align: right;">22/22</td>
+<td style="text-align: right;">13.6 秒</td>
+<td style="text-align: right;">0.06</td>
+</tr>
+<tr>
+<td><code>s06</code></td>
+<td>取件短信截图（2 包裹，署名与驿站不同名、仅尾号，调模型）</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">10/10</td>
+<td style="text-align: right;">5.7 秒</td>
+<td style="text-align: right;">0.04</td>
+<td style="text-align: right;">10/10</td>
+<td style="text-align: right;">6.5 秒</td>
+<td style="text-align: right;">0.04</td>
+</tr>
+<tr>
+<td><code>s07</code></td>
+<td>取件短信截图（2 包裹，柜机码 + 凭尾号取件，调模型）</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">10/10</td>
+<td style="text-align: right;">8.2 秒</td>
+<td style="text-align: right;">0.04</td>
+<td style="text-align: right;">10/10</td>
+<td style="text-align: right;">6.3 秒</td>
+<td style="text-align: right;">0.04</td>
+</tr>
+<tr>
+<td><code>s08</code></td>
+<td>面单照片（1 包裹 + 1 物品，正面平拍，调模型）</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8/8</td>
+<td style="text-align: right;">6.2 秒</td>
+<td style="text-align: right;">0.03</td>
+<td style="text-align: right;">8/8</td>
+<td style="text-align: right;">3.1 秒</td>
+<td style="text-align: right;">0.03</td>
+</tr>
+<tr>
+<td><code>s14</code></td>
+<td>群聊接龙文字（2 条口头认捐，调模型）</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8/8</td>
+<td style="text-align: right;">2.6 秒</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">8/8</td>
+<td style="text-align: right;">2.0 秒</td>
+<td style="text-align: right;">0.01</td>
+</tr>
+<tr>
+<td><code>s13</code></td>
+<td>在线接龙表（8 条认捐，代码按表头解析，不调模型）</td>
+<td style="text-align: right;">24</td>
+<td style="text-align: right;">24/24</td>
+<td style="text-align: right;">0.0 秒</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">24/24</td>
+<td style="text-align: right;">0.0 秒</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td><strong>小计：模型读的（5 份）</strong></td>
+<td><code>s05</code>、<code>s06</code>、<code>s07</code>、<code>s08</code>、<code>s14</code></td>
+<td style="text-align: right;"><strong>58</strong></td>
+<td style="text-align: right;"><strong>58/58（100%）</strong></td>
+<td style="text-align: right;"><strong>29.5 秒</strong></td>
+<td style="text-align: right;"><strong>0.18</strong></td>
+<td style="text-align: right;"><strong>58/58（100%）</strong></td>
+<td style="text-align: right;"><strong>31.5 秒</strong></td>
+<td style="text-align: right;"><strong>0.18</strong></td>
+</tr>
+<tr>
+<td><strong>小计：代码解析的（1 份）</strong></td>
+<td><code>s13</code>（不调模型）</td>
+<td style="text-align: right;"><strong>24</strong></td>
+<td style="text-align: right;"><strong>24/24（100%）</strong></td>
+<td style="text-align: right;"><strong>0.0 秒</strong></td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;"><strong>24/24（100%）</strong></td>
+<td style="text-align: right;"><strong>0.0 秒</strong></td>
+<td style="text-align: right;"><strong>0</strong></td>
+</tr>
+<tr>
+<td><strong>合计（6 份）</strong></td>
+<td>模型 + 代码解析</td>
+<td style="text-align: right;"><strong>82</strong></td>
+<td style="text-align: right;"><strong>82/82</strong></td>
+<td style="text-align: right;"><strong>29.5 秒</strong></td>
+<td style="text-align: right;"><strong>0.18</strong></td>
+<td style="text-align: right;"><strong>82/82</strong></td>
+<td style="text-align: right;"><strong>31.5 秒</strong></td>
+<td style="text-align: right;"><strong>0.18</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="对照机构目标与样本局限">对照机构目标与样本局限</h3>
+<p>机构的验收目标是：<strong>接龙关键字段识别准确率 ≥
+90%，面单关键字段识别准确率 ≥ 95%，错的能原位改</strong>。</p>
+<ul>
+<li>在这 6 份示意样例上：接龙测了群聊文字
+<code>s14</code>（模型读，两轮均 8/8，100%）和在线表
+<code>s13</code>（代码按表头读，两轮均 24/24，100%），合在一起两轮均
+32/32；面单测了平拍示意图 <code>s08</code>，两轮均
+8/8（100%，包裹的快递公司、运单号、送至、件数和物品栏品名全对）；另外 3
+张下单和取件短信截图（<code>s05</code>、<code>s06</code>、<code>s07</code>）共
+42 个字段，两轮也都是 42/42（100%）。</li>
+<li><strong>不能拿这个数代表真实场景的准确率</strong>：本次样本只有 6
+份（其中面单只有 1 张、群聊文字只有 1
+段），而且全是我们自己生成的干净示意图。仓库里带倾斜阴影和手写笔迹压字的面单
+<code>s09</code>、缩图模糊的截图 <code>s16</code>
+没在这次默认评测里跑；真实的微信截图、手写面单、反光褶皱或拍糊的照片也还没在这套线上代码上测过，不能由这
+6 份样例推断真实到货场景下的整体可靠性。</li>
+<li><strong>错的能原位改、拿不准的标橙</strong>：AI
+读出的结果只作为候选卡片，模型拿不准或没读到的字段会原位展开成琥珀橙框提示核对，其余收成摘要的字段点「修改这个包裹」也能逐项原位改，确认后才入库；如果识别超时或出错，直接给空卡片手动填写，不卡住登记和清点。</li>
+</ul>
+<img src="img/03_donor_confirm_card.jpg" alt="核对识别出来的包裹信息" width="390">
+界面截图，图中数据为示意（演示时故意标了 2 处「没读准」橙框）。
+
+<hr />
+<h2 id="2-自动化测试">2. 自动化测试</h2>
+<p>运行命令：<code>cd app &amp;&amp; npm run smoke</code>（脚本
+<code>app/smoke.js</code>）。</p>
+<p>测试会在本机拉起临时服务和临时 SQLite
+数据目录，看图接本机假流式网关（模拟正常返回、报错和超时，不花积分），从头走完演示
+6
+步流程后逐项检查业务和公网规矩，跑完自动删掉临时数据。最近一次运行结果（12-07
+深夜，代码 <code>demo</code> 分支 77c84a9）：<strong>258 项全部通过（0
+项失败）</strong>。</p>
+<p>按脚本里的分组，覆盖了这些规矩：</p>
+<ul>
+<li><strong>全流程串联与接龙导入</strong>：中心登录、生成志愿者专属链接、发布批次「柳溪1201」并带出默认收件信息与筹物通知草稿；在线接龙表按表头读入、自动跳过「寄送地址和收件人」列、重复粘贴能认出「已导入」不重记；群聊文字读成认捐行，自动算出超出需求的数量，并把单位不一致的认捐单列出来等中心填换算。</li>
+<li><strong>先数后对（AI
+不替人定实收）</strong>：清点提交前实收为空；志愿者的「待取件」和「这趟带来的」接口在提交实收前都不返回登记数量和认捐数量（只给品名、单位、规格作提示，前端页面也不显示登记数）；没拍拆箱物资照片、没填数量不能提交；填的数量或单位和登记对不上时必须选差异原因，且报错提示里也不透露登记写的数量；食堂确认必须填写确认人称呼。</li>
+<li><strong>隐私白名单与照片权限</strong>：公开进度页、登记返回、手机尾号找回、筹满推荐接口及各类消息草稿里，除批次主动公开的服务点收件电话外，均不出现取件码、完整运单号（只露后
+4
+位）、志愿者手机号、捐赠人手机尾号和接龙表群昵称；包裹点「已取」后取件码不再显示；面单照片和未核对包裹的物资照片未登录访问一律返回
+404，只有中心核对时勾选公开的物资照片才能不登录打开；志愿者手机号和捐赠人手机尾号在数据库里加密存储。</li>
+<li><strong>状态单向、中心编辑认领与审计留痕</strong>：包裹状态只能往前走，不能回退或重复点「已取」；中心修改包裹字段会记下改前和改后，改成已有包裹的运单号会拦住，已取的包裹不能再改取件码，已清点的包裹不能再改登记物品；未清点的无主包裹可由中心认领关联到认捐记录并移出「待认领」；志愿者报「没找到」进「有问题」清单，中心清除「有问题」必须写原因；数据库操作记录表（<code>audit</code>）带触发器保护，只能追加，改和删都会被直接拦住；页面上的操作记录用中文写改了什么、改前改后，不出现英文字段名和机器时间格式。</li>
+<li><strong>对账口径、消息草稿与筹满推荐</strong>：已清点但中心还没核对的包裹，不计入公开页「已收到」、累计公示和各食堂累计；同一趟清点的包裹全部核对完才自动出一条到货清单，且只用实收数、不用登记数；累计公示区分「核对后确实少了（还在查）」和「在路上或等清点」，单位不同的分开列、不硬换算，再点一次只更新未发草稿；改收件信息会同步更新未发的筹物通知和公开页，下一批默认继承；某样物资筹满后已寄出的包裹照常能登记，公开页列出还缺同一样物资的其他在筹批次；品名同名的优先对上（「油」不会算到「酱油」上），规格写了「10斤装」这类的给换算建议，还是要中心点了才算。</li>
+<li><strong>募捐广场与网上认捐</strong>：根网址打开广场，中心还从
+<code>/c/</code>
+进；广场接口只给批次一级的公开信息，没有捐赠人称呼、收件人、志愿者和链接令牌；特殊任务排在最前，截止和筹满的收在最底下；特殊任务没写标题或没选截止日期不收；网上认捐马上算进进度，单位和需求一致，不填称呼记成「一位爱心人士」；认超了被拒并推荐还缺同一样的别家，已经够了的回「暂时不需要这么多」；截止以后不能认捐，但照常能登记；按
+IP
+限次；中心作废网上认捐后进度回落，操作记录里认捐和作废各一条，接龙导入的认捐不能在这里作废；导入表格和群聊时，和网上认捐同称呼、同一样的行标「可能重复」。</li>
+<li><strong>中心代标与「处理过的」</strong>：中心代标「已取走」后状态是「已取」、取件码不再显示、操作记录写着中心代标、包裹离开「没人取」；已取的不能再代标，没登录和志愿者链接都调不了；「处理过的」里有认领、核对（包括选了先留在「对不上」的）、清除「有问题」（带原因）、中心代标、志愿者取走到站满
+3 天的件，新的在前，不含手机号、取件码和尾号，没登录拿不到。</li>
+<li><strong>体验入口与查重</strong>：演示开关打开时，选身份页给出一条能用的志愿者链接、中心不用密码能进；开关关着时只回「没开」，不用密码进中心的接口不存在；同一驿站同一取件码、但运单号不一样的登记算新包裹进「待取」，只有取件码和取件点、没写运单号的照旧认成同一个包裹；推荐认捐只推同品类的（同一个人认捐的别的东西不再排在前面）。</li>
+<li><strong>正常件一次核对与照片公开</strong>：有人登记、实收和登记一样、没有标记的才算正常件，没人登记的不算；一次核对只核对页面列出来、现在仍是正常件的，回执照写，照片一张都不公开；核对过以后能补公开照片、也能撤下，改动记进操作记录。</li>
+<li><strong>网页版文档</strong>：<code>/docs/</code> 下的使用说明、Pitch
+和配图能打开，Markdown 原文和跳出 docs 目录的路径都是 404。</li>
+<li><strong>导出表格门禁与防注入</strong>：未登录下载表格返回
+401；导出的 CSV 为 UTF-8 带 BOM（WPS、Excel
+直接打开不乱码）；待领取清单导出所有还在「待取」的包裹并按到站天数倒序；长数字运单号前加制表符防科学计数法；以
+<code>= + - @</code> 开头的单元格前加 <code>'</code>
+防公式执行；导出的所有表格里都不含手机号、手机尾号、取件码和收件人。</li>
+<li><strong>识别降级、公网保护、前端静态检查与老库升级</strong>：识别出错、超时或配额用完时都退回「请手动填写」，无识别无照片也能手动登记走完流程；校验反向代理客户端
+IP 提取、<code>/robots.txt</code> 与全站 <code>noindex</code> / 防
+iframe 嵌套 / <code>nosniff</code> 响应头、中心密码连续输错锁定
+IP、按文件头校验真 JPEG、单张大小与请求体上限、按 IP
+每小时上传与识别限流（志愿者额度独立于捐赠人）、全站每日识别上限与存储空间上限；检查前端脚本
+ES module 语法、无浏览器原生 <code>alert / confirm / prompt</code>
+弹窗、特效与图标不联网加载；验证缺少收件三列的老数据库启动自动加列且原有批次数据不丢。</li>
+</ul>
+<h3 id="验收自查抽-10-笔对账合规扫描三份改写样例">验收自查：抽 10
+笔对账、合规扫描、三份改写样例</h3>
+<p>对应机构讲解 PPT 的硬指标「抽 10
+笔对账，公示数和实收数对得上，对不上的要能指出差在哪一笔」，以及交付物里的「合规扫描」「三份改写样例（入库单、回执、公示）」。脚本
+<code>app/tools/acceptance.js</code>
+起一个临时实例，造和线上同一套示意数据，照示意剧本把柳溪1201
+剩下的包裹取件、清点、核对，然后逐项检查。最近一次（12-07 深夜，代码
+77c84a9）：<strong>17 项检查全部通过</strong>，完整记录见 <a
+href="test/acceptance-20261207.html">acceptance-20261207.md</a>。</p>
+<ul>
+<li><strong>抽 10 笔对账</strong>：柳溪1201 八笔、云岭1120
+两笔。每一笔都列出谁寄的、登记了什么、关联哪条认捐、实收多少、差在哪、清点原因和中心结论；两笔有差异（花生油少
+1 桶、挂面少 1
+箱），都能追到原因和处理；没核对和待认领的不计入公示。两批共 5
+样物资，累计公示里写的实收都和逐笔加总一致（单位不同的分开列，按单位加总后也一致），认捐和实收之间差的能指到「核对后少了」或「还没核对」的具体包裹。</li>
+<li><strong>合规扫描</strong>：扫了公开接口和对外草稿共 29 份、导出表格
+7
+份，没有手机号（批次主动公开的收件电话除外）、取件码、完整运单号、捐赠人手机尾号；18
+份草稿里没有「保证、承诺、一定会、全年、保障、确保」这类替机构许诺的话；回执里没有「（无）」这类占位字。</li>
+<li><strong>三份改写样例</strong>：到货清单（入库单）、回执、累计公示都由系统按记录用固定模板写成草稿，原文附在记录里；中心看过再复制去发，不交给模型写。</li>
+</ul>
+<hr />
+<h2 id="3-单笔用时与界面操作步数">3. 单笔用时与界面操作步数</h2>
+<p>机构的验收目标是：<strong>单笔建档加清点提交 ≤ 3
+分钟（实际收货人计时，数量以人工清点为准）</strong>。</p>
+<p>目前我们还没有实际收货人或组员真机掐表的计时数据，下面先列出按当前界面（12-07
+晚照设计样张换样子以后重数；登记、清点、食堂确认、核对四行的步数和换样子前一样，新加了网上认捐一行；对应使用说明里的截图，编号即
+<code>docs/img/</code>
+里的文件名）数的操作步数。<strong>注意：界面步数只是数要点几下、填几处，不是实际计时。</strong></p>
+<p>口径同 12-06
+界面改版时的截图说明：点按钮、选项算「点」，要打字的输入框算「填」，打开相机拍照、从系统相册选图各算一下点；只算必须的。捐赠人的「填」是称呼
+1 处，加上识别标橙需要改的 0–2 处。</p>
+<table>
+<thead>
+<tr>
+<th>环节</th>
+<th>对应界面</th>
+<th style="text-align: right;">点几下</th>
+<th style="text-align: right;">填几处</th>
+<th>具体动作说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>捐赠人网上认捐</td>
+<td>广场 <code>30</code> → 我来捐 <code>31</code> → 认捐成功
+<code>32</code></td>
+<td style="text-align: right;">约 3 下</td>
+<td style="text-align: right;">0–2 处</td>
+<td>点「我来捐」→（要捐的不是默认选中的那一样时点一下）→ 数量默认
+1，用「＋」加或点数字直接填
+→（称呼选填，同一手机下次自动带出）→「确认认捐，看寄到哪」→
+点「复制」收件信息去下单</td>
+</tr>
+<tr>
+<td>捐赠人登记</td>
+<td>批次页 <code>01</code> → 传截图 <code>02</code> → 核对卡
+<code>03</code></td>
+<td style="text-align: right;">约 5 下</td>
+<td style="text-align: right;">1–3 处</td>
+<td>点「我寄了，登记一下」→「＋
+选择下单或物流截图」（相册选图并手指涂黑姓名电话）→「开始识别」→
+首次填称呼（尾号和补充说明选填，同一手机下次自动带出；有标橙或读错再原位改）→「确认登记」</td>
+</tr>
+<tr>
+<td>志愿者清点一件</td>
+<td>清点列表 <code>08</code> → 拍面单 <code>09</code> + 填实收
+<code>10</code></td>
+<td style="text-align: right;">约 7 下</td>
+<td style="text-align: right;">1 处</td>
+<td>点「清点这件」→「📷 拍面单」（涂黑名字电话）→「用这张」→「📷
+拍物资照片」→ 填实收数字（已登记品名自动带出，无登记件多填 1
+处品名；规格选填）→ 点选单位 →「记好了」（若与登记不一致，选原因再交多点
+2 下）</td>
+</tr>
+<tr>
+<td>食堂确认</td>
+<td>递给食堂负责人 <code>11</code></td>
+<td style="text-align: right;">1 下</td>
+<td style="text-align: right;">1 处</td>
+<td>一趟清完自动进此页（未清完提前确认多点 1 下），食堂负责人填称呼 →
+点「食堂确认收到」（整趟共用一次；有异议才另点开写说明）</td>
+</tr>
+<tr>
+<td>中心核对一件</td>
+<td>待处理 <code>14</code> → 核对页 <code>15</code></td>
+<td style="text-align: right;">2–3 下</td>
+<td style="text-align: right;">0–1 处</td>
+<td>点「去核对」→（有推荐认捐时点「用这条」，物资照片默认已勾公开）→「确认核对并公开」（正常包裹
+0 处打字；数量对不上且不留单跟进时填 1 处结论）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="组员真机试用待补">组员真机试用（待补）</h3>
+<p>真机试用剧本已经写好，还没开始实测，测完补进下表。</p>
+<p><strong>计时口径</strong>：</p>
+<ul>
+<li><strong>志愿者清点用时</strong>：从在食堂清点列表点「清点这件」开始，做完拍面单涂黑核对、拍拆箱物资照片、数实物填实收（不一致时选原因），到点「记好了」提交成功为止（清点页后台也会记下打开到提交的秒数供核对）。如果是没人提前登记过的件，还要加上志愿者传取件短信或在驿站拍面单补录这件包裹的建档用时。</li>
+<li><strong>食堂确认</strong>：一趟拆完在同一部手机上签一次称呼确认，不重复算进单件清点里，如有耗时问题记在「问题」列。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>包裹</th>
+<th>情况</th>
+<th>捐赠人登记用时</th>
+<th>志愿者清点用时</th>
+<th>中心核对用时</th>
+<th>手机</th>
+<th>微信还是浏览器</th>
+<th>问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>待补</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="4-怎么复现">4. 怎么复现</h2>
+<p>需要 Node.js 22.13 或更高版本（直接用内置 <code>node:sqlite</code> 和
+<code>fetch</code>，不用 <code>npm install</code>）。</p>
+<ol type="1">
+<li><strong>跑自动化冒烟测试</strong>（本机起临时服务和假网关，不扣积分）：</li>
+</ol>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> app <span class="kw">&amp;&amp;</span> <span class="ex">npm</span> run smoke</span></code></pre></div>
+<ol start="2" type="1">
+<li><strong>跑验收自查</strong>（抽 10
+笔对账、合规扫描、三份改写样例；在 Mac 上跑，造数据要用系统自带的
+<code>sips</code> 转图，不扣积分）：</li>
+</ol>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> app <span class="kw">&amp;&amp;</span> <span class="ex">node</span> tools/acceptance.js <span class="at">--out</span> ../docs/test/acceptance-YYYYMMDD.md</span></code></pre></div>
+<ol start="3" type="1">
+<li><strong>跑识别准确率评测</strong>（需先在
+<code>~/.config/canteen-demo/env</code> 配好 <code>WB_ENDPOINT</code> 和
+<code>WB_PUBLISHABLE_KEY</code>；<strong>会真实调用 WorkBuddy
+模型网关并扣积分，默认跑 6 份样例每轮约 0.18 积分</strong>）：</li>
+</ol>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> app <span class="kw">&amp;&amp;</span> <span class="bu">set</span> <span class="at">-a</span> <span class="kw">&amp;&amp;</span> <span class="bu">.</span> ~/.config/canteen-demo/env <span class="kw">&amp;&amp;</span> <span class="bu">set</span> +a <span class="kw">&amp;&amp;</span> <span class="ex">npm</span> run eval</span></code></pre></div>
+</main>
+</body>
+</html>

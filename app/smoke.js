@@ -362,10 +362,30 @@ async function main() {
     cookie = ''; await post('/api/center/login', { password: 'smoke-pass' });
     const sum3 = (await post(`/api/center/batch/${nb.id}/summary-draft`)).json.text;
     check('清点了、还没核对的不算进累计公示的实收', sum3.includes('鸡蛋需要 300 枚，认捐 350 枚，实收 0 枚'), sum3);
+    // 正常件一次核对：大米鸡蛋那件有人登记、实收和登记一样 → 正常件；鸡蛋那件没人登记（待认领过）→ 不算，还得一件一件看
+    const bdN = (await get(`/api/center/batch/${nb.id}`)).json;
+    const nOf = id => bdN.packages.find(p => p.id === id).normal;
+    check('正常件：有人登记、实收和登记一样、没有标记的才算；没人登记的不算', nOf(pB.id) === true && nOf(s07a.id) === false && bdN.packages.filter(p => p.normal).every(p => p.status === '已清点' && !p.flags.length), JSON.stringify(bdN.packages.filter(p => p.normal).map(p => p.id)));
+    const ckN = cookie; cookie = '';
+    await post(`/api/center/batch/${nb.id}/verify-normal`, { ids: [pB.id] }, { expect: 401 });
+    cookie = ckN;
+    const vB = (await post(`/api/center/batch/${nb.id}/verify-normal`, { ids: [pB.id, s07a.id] })).json;
+    check('一次核对：只核对页面列出来、现在仍是正常件的；不是正常件的跳过', vB.verified === 1 && vB.skipped === 1 && vB.receipts === 1 && (await get(`/api/center/pkg/${s07a.id}`)).json.pkg.status === '已清点', JSON.stringify(vB));
     const pBv = (await get(`/api/center/pkg/${pB.id}`)).json;
-    const vB = (await post(`/api/center/pkg/${pB.id}/verify`, { batchId: nb.id, registrationId: pBv.pkg.registration_id, publicPhotoIds: [] })).json;
+    check('一次核对：状态核对过，登记不变，回执写好，照片一张都不公开', pBv.pkg.status === '核对过' && pBv.pkg.registration_id && pBv.receipt && pBv.photos.filter(x => x.kind === 'goods').every(x => !x.is_public), JSON.stringify(pBv.photos));
+    check('再点一次：已经核对过了，回一句白话', (await post(`/api/center/batch/${nb.id}/verify-normal`, { ids: [pB.id] }, { expect: 409 })).json.error.includes('刷新看看'));
+    const pubB = async () => (await get(`/api/pub/batch/${bdN.batch.slug}`)).text;
+    const gB = pBv.photos.find(x => x.kind === 'goods');
+    check('一次核对的包裹，照片不出现在公开进度页', !(await pubB()).includes(`/photo/${gB.id}`));
+    await post(`/api/center/pkg/${s07a.id}/photos`, { publicPhotoIds: [] }, { expect: 409 });
+    const ph1 = (await post(`/api/center/pkg/${pB.id}/photos`, { publicPhotoIds: [gB.id] })).json;
+    check('核对过以后补公开照片：公开进度页看得到，操作记录写「公开的照片」', ph1.changed && (await pubB()).includes(`/photo/${gB.id}`) && (await get(`/api/center/pkg/${pB.id}`)).json.audit.some(a => a.label === '公开的照片' && a.beforeText === '不公开' && a.afterText === '1 张'));
+    await post(`/api/center/pkg/${pB.id}/photos`, { publicPhotoIds: [] });
+    check('照到人脸的可以撤下：撤了以后公开进度页看不到', !(await pubB()).includes(`/photo/${gB.id}`));
     check('一趟里还有没核对的包裹：先不出到货清单', vB.arrival.length === 0);
     const eggPledge = bd.pledges.find(x => x.item && x.item.includes('鸡蛋'));
+    const cA = (await get(`/api/center/pkg/${pA.id}`)).json.candidates;
+    check('推荐认捐只推同品类的：小鹿寄的花生油推她认捐的菜籽油，不推她认捐的鸡蛋', cA.length && cA[0].donor === '小鹿' && cA.every(c => /油/.test(c.item)), JSON.stringify(cA.map(c => c.donor + c.item)));
     const c7 = (await get(`/api/center/pkg/${s07a.id}`)).json.candidates;
     check('推荐认捐：同品类时数量越接近排越前（实收 30 枚，30 枚的排在 50、60 枚前面）', c7.length === 5 && c7.slice(0, 4).every(c => c.qty === 30) && c7[4].qty === 50 && !('gap' in c7[0]), JSON.stringify(c7.map(c => c.donor + c.qty)));
     const v7 = (await post(`/api/center/pkg/${s07a.id}/verify`, { batchId: nb.id, pledgeId: eggPledge.id, publicPhotoIds: [] })).json;
@@ -474,6 +494,11 @@ async function main() {
     check('取客户端 IP：本机来的、没有这个头，就是 127.0.0.1', G.clientIp({ socket: { remoteAddress: '::ffff:127.0.0.1' }, headers: {} }) === '::ffff:127.0.0.1');
     const robots = await fetch(BASE + '/robots.txt');
     check('robots.txt 全部禁止', robots.status === 200 && /User-agent: \*\s+Disallow: \/\s*$/.test(await robots.text()));
+    // 使用说明、Pitch、测试记录的网页版：页面和配图能打开，Markdown 原文、仓库里别的文件拿不到
+    const docPage = await fetch(BASE + '/docs/pitch.html'), docImg = await fetch(BASE + '/docs/img/cover.jpg');
+    check('网页版 Pitch 和配图能打开', docPage.status === 200 && (await docPage.text()).includes('href="usage.html"') && docImg.status === 200 && docImg.headers.get('content-type') === 'image/jpeg');
+    const docBad = await Promise.all(['/docs/pitch.md', '/docs/%2e%2e/app/server.js', '/docs/%2e%2e/materials/x.png', '/docs/%2e%2e%2fREADME.md'].map(u => fetch(BASE + u).then(r => r.status)));
+    check('/docs/ 下只给网页和图：Markdown 原文、跳出 docs 的路径都是 404', docBad.every(x => x === 404), JSON.stringify(docBad));
     for (const u of ['/healthz', `/b/${slug}`, `/api/pub/batch/${slug}`, '/static/js/api.js', '/no-such-page', pubPhoto, '/robots.txt']) {
       const r = await fetch(BASE + u); const hd = k => r.headers.get(k) || '';
       check(`${u} 带 noindex、禁止被 iframe 嵌、nosniff`, hd('x-robots-tag').includes('noindex') && hd('x-frame-options') === 'DENY' && hd('content-security-policy').includes("frame-ancestors 'none'") && hd('x-content-type-options') === 'nosniff');
