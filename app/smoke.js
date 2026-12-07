@@ -366,6 +366,8 @@ async function main() {
     const vB = (await post(`/api/center/pkg/${pB.id}/verify`, { batchId: nb.id, registrationId: pBv.pkg.registration_id, publicPhotoIds: [] })).json;
     check('一趟里还有没核对的包裹：先不出到货清单', vB.arrival.length === 0);
     const eggPledge = bd.pledges.find(x => x.item && x.item.includes('鸡蛋'));
+    const cA = (await get(`/api/center/pkg/${pA.id}`)).json.candidates;
+    check('推荐认捐只推同品类的：小鹿寄的花生油推她认捐的菜籽油，不推她认捐的鸡蛋', cA.length && cA[0].donor === '小鹿' && cA.every(c => /油/.test(c.item)), JSON.stringify(cA.map(c => c.donor + c.item)));
     const c7 = (await get(`/api/center/pkg/${s07a.id}`)).json.candidates;
     check('推荐认捐：同品类时数量越接近排越前（实收 30 枚，30 枚的排在 50、60 枚前面）', c7.length === 5 && c7.slice(0, 4).every(c => c.qty === 30) && c7[4].qty === 50 && !('gap' in c7[0]), JSON.stringify(c7.map(c => c.donor + c.qty)));
     const v7 = (await post(`/api/center/pkg/${s07a.id}/verify`, { batchId: nb.id, pledgeId: eggPledge.id, publicPhotoIds: [] })).json;

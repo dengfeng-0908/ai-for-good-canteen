@@ -232,10 +232,11 @@ function pledgeCandidates(p) {
   const qtyItems = c ? J(c.items) : J(p.items); // 比数量：清点过的用实收，没清点的用登记
   const out = [];
   for (const pl of pledges) {
-    let score = 0; const why = [];
-    if (reg && reg.display_name && pl.donor_name && reg.display_name === pl.donor_name) { score += 2; why.push('称呼一样'); }
-    if (names.some(n => pl.item && (n.includes(pl.item) || pl.item.includes(n) || sharesKeyChar(n, pl.item)))) { score += 1; why.push('物品像'); }
-    if (score) out.push({ id: pl.id, donor: pl.donor_name, item: pl.item, qty: pl.qty, unit: pl.unit, spec: pl.spec, score, why: why.join('、'), gap: qtyGap(pl, qtyItems) });
+    // 只推品类对得上的：同一个人认捐的别的东西排在前面，会让人点错「用这条」
+    if (!names.some(n => pl.item && (n.includes(pl.item) || pl.item.includes(n) || sharesKeyChar(n, pl.item)))) continue;
+    let score = 1; const why = ['物品像'];
+    if (reg && reg.display_name && pl.donor_name && reg.display_name === pl.donor_name) { score += 2; why.unshift('称呼一样'); }
+    out.push({ id: pl.id, donor: pl.donor_name, item: pl.item, qty: pl.qty, unit: pl.unit, spec: pl.spec, score, why: why.join('、'), gap: qtyGap(pl, qtyItems) });
   }
   // 分数一样时，数量越接近排越前（单位不同或没有数量的排后面）
   return out.sort((a, b) => b.score - a.score || a.gap - b.gap).slice(0, 5).map(({ gap, ...o }) => o);
