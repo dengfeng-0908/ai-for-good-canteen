@@ -307,17 +307,39 @@ function arrivalDraft(db, trip, batch, pkgs, baseUrl) {
   const items = [...sum.values()].map(fmtQty).join('、') || '（没有数出东西）';
   return `${fmtDate(trip.confirmed_at)}${cn.name}收到：${items}。感谢${names.length ? names.join('、') : '各位爱心人士'}。照片和进度：${baseUrl}/b/${batch.slug}`;
 }
-// 累计公示：需要、认捐、实收（只算核对过的）。单位不同的原样列出，不硬换算
+// 累计公示：需要、认捐、实收（只算核对过的）。单位不同的原样列出，不硬换算。
+// 认捐比实收多出来的分两种说：核对过、实收比登记少的，才写「差的 N 还在查」；其余的是还在路上或等清点，不能写成像丢了
 function summaryDraft(db, batch, baseUrl, now = new Date()) {
   const s = summarize(db, batch);
-  const parts = s.lines.map(L => {
+  const demand = JSON.parse(batch.demand);
+  // 核对过的包裹里，清点时标了「和登记不一样」、实收比登记少的，少多少（按需求行、清点的单位分开记）
+  const lack = s.lines.map(() => new Map());
+  for (const p of db.all(`SELECT p.items reg, c.items got FROM packages p JOIN counts c ON c.package_id = p.id WHERE p.batch_id = ? AND p.status = '核对过'`, batch.id)) {
+    const reg = JSON.parse(p.reg);
+    for (const it of JSON.parse(p.got)) {
+      if (!it.mismatch) continue;
+      const e = reg.find(x => x.name && (x.name.includes(it.name) || it.name.includes(x.name)));
+      const i = matchDemand(it.name, demand);
+      const d = e ? Number(e.qty) - Number(it.qty) : 0;
+      if (i == null || !(d > 0)) continue;
+      const u = it.unit || demand[i].unit; lack[i].set(u, (lack[i].get(u) || 0) + d);
+    }
+  }
+  const parts = s.lines.map((L, i) => {
     let t = `${L.name}需要 ${L.qty} ${L.unit}，认捐 ${L.pledged} ${L.unit}`;
     if (L.otherUnits.length) t += `，另认捐 ${L.otherUnits.map(fmtQtyNoName).join('、')}`;
     t += `，实收 ${L.arrived} ${L.unit}`;
     if (L.arrivedOther.length) t += `，另收到 ${L.arrivedOther.map(fmtQtyNoName).join('、')}`;
-    const gap = L.pledged - L.arrived;
-    if (L.otherUnits.length || L.arrivedOther.length) { if (gap > 0) t += '，差的还在查'; }
-    else if (gap > 0) t += `，差的 ${gap} ${L.unit}还在查`;
+    const gap = Math.max(0, L.pledged - L.arrived);
+    const bad = Math.min(gap, lack[i].get(L.unit) || 0);
+    if (L.otherUnits.length || L.arrivedOther.length) {
+      // 单位混着，数不好算，只说有没有
+      if ([...lack[i].values()].some(n => n > 0)) t += '，有对不上的还在查';
+      if (gap > bad) t += '，还有的在路上或等清点';
+    } else {
+      if (bad > 0) t += `，差的 ${bad} ${L.unit}还在查`;
+      if (gap > bad) t += `，还有 ${gap - bad} ${L.unit}在路上或等清点`;
+    }
     return t;
   });
   return `${batch.code} 截至 ${fmtDate(now.toISOString())}：${parts.join('；')}。每个包裹的记录：${baseUrl}/b/${batch.slug}`;

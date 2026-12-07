@@ -45,24 +45,23 @@ function receiptBox(p) {
     h('div.row', {}, h('button.btn.secondary.sm', { type: 'button', onclick: e => copy(p.receipt, e.currentTarget) }, '复制回执')));
 }
 
-// 寄到这里：收件人、电话（点了直接打）、地址，一键复制成一行
+// 寄到这里：地址单独一行，电话点了直接打，一键复制成一行
 function shipTo(r) {
   if (!r) return null;
   const line = [r.name, r.phone, r.address].filter(Boolean).join(' ');
-  return h('section.card.ship-to', {},
-    h('h2', {}, '寄到这里'),
-    h('dl.kv', {},
-      r.name ? [h('dt', {}, '收件人'), h('dd', {}, h('b', {}, r.name))] : null,
-      r.phone ? [h('dt', {}, '电话'), h('dd', {}, h('a.mono', { href: `tel:${r.phone.replace(/[^\d+]/g, '')}` }, r.phone))] : null,
-      h('dt', {}, '地址'), h('dd.addr', {}, r.address)),
-    h('button.btn.block', { type: 'button', onclick: e => copy(line, e.currentTarget, '已复制，粘到购物软件的收货地址里') }, '复制收件信息'),
+  return h('section.card.ship-card', {},
+    h('div.card-head', {}, h('span.ship-badge', {}, '寄到这里'),
+      r.phone ? h('span.right', {}, h('a.btn.secondary.sm', { href: `tel:${r.phone.replace(/[^\d+]/g, '')}` }, '打电话 ', h('span.mono', {}, r.phone))) : null),
+    h('div.ship-addr', {}, r.address),
+    r.name ? h('div.meta', {}, h('span', {}, '收件人 ', h('b', {}, r.name))) : null,
+    h('button.btn.outline.block', { type: 'button', onclick: e => copy(line, e.currentTarget, '已复制，粘到购物软件的收货地址里') }, '复制收件信息'),
     h('p.small.muted', {}, '包裹寄到这个服务点，志愿者取回后送到食堂。'));
 }
-// 已经够了的那样，别的食堂还缺的话列出来
-function elsewhereFor(name, ew) {
+// 已经够了的那样：原位说一句；别的食堂还缺的话列出来
+function enough(name, ew) {
   const it = ew.items.find(x => x.name === name);
-  if (!it) return null;
-  return h('div.elsewhere', {}, it.batches.map(o => h('a', { href: `/b/${o.slug}` }, `${o.canteen}还差 ${o.short} ${o.unit}${o.name}，去看看 ›`)));
+  return h('div.need-redirect', {}, h('p', {}, '这一样已经够了，暂时不需要再寄。已经寄出的照常登记。'),
+    it ? it.batches.map(o => h('a.redirect-link', { href: `/b/${o.slug}` }, h('span', {}, h('b', {}, o.canteen), `还差 ${o.short} ${o.unit}${o.name}，去看看`))) : null);
 }
 
 async function home() {
@@ -96,7 +95,7 @@ async function home() {
           h('div.meter', { role: 'img', 'aria-label': `已认捐 ${d.pledged} / 需要 ${d.qty} ${d.unit}` }, h('i', { style: `width:${pct(d.pledged)}` })),
           h('div.need-nums', {}, h('span', {}, '已认捐 ', h('b', {}, `${d.pledged} / ${d.qty}`), ` ${d.unit}`), h('span', {}, '食堂已收到 ', h('b', {}, recvText(d))),
             d.otherUnits.length ? h('span.other', {}, '另有 ', d.otherUnits.map(o => `${o.qty ?? '?'} ${o.unit || ''}`).join('、'), `（待折算成${d.unit}）`) : null),
-          full ? h('div.enough', {}, h('p', {}, '这一样已经够了，暂时不需要再寄。已经寄出的照常登记。'), elsewhereFor(d.name, ew)) : null);
+          full ? enough(d.name, ew) : null);
       }))),
     h('div.stack.tight', {},
       h('button.btn.lg.block', { type: 'button', onclick: () => guard(register) }, '我寄了，登记一下'),

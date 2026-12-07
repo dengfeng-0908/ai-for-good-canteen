@@ -309,9 +309,10 @@ function pledgeTab(d) {
       td('对应需求', p.demand_idx != null ? b.demand[p.demand_idx]?.name : '—'), td('来源', p.source === 'table' ? '在线表' : '群里文字'),
       td('原文', h('span.sub', {}, p.raw_line || ''))))))) : empty('还没有认捐', '到「物资进度」里导入接龙。');
 }
+const DRAFT_TAG = { 到货清单: 'counted', 累计公示: 'picked', 回执: 'done' };
 function draftCard(d) {
   return h('section.card', {},
-    h('div.card-head', {}, h('div', {}, h('span.tag', { class: d.kind === '回执' ? 'done' : 'picked' }, d.kind), ' ', d.to ? h('b', {}, `发给：${d.to} · `) : null, h('b', {}, d.code || ''), h('span.small.faint', {}, `　${d.created || ''}`)),
+    h('div.card-head', {}, h('div', {}, h('span.tag', { class: DRAFT_TAG[d.kind] || 'ok' }, d.kind), ' ', h('b', {}, [d.to ? `发给：${d.to}` : null, d.code].filter(Boolean).join(' · ')), h('span.small.faint', {}, `　${d.created || ''}`)),
       h('div.right', {},
         h('button.btn.sm', { type: 'button', onclick: e => copy(d.text, e.currentTarget, '已复制，去微信粘贴') }, '复制文字'),
         d.sent_at ? h('span.tag.ok', {}, `已发 ${d.sent || ''}`) : h('button.btn.secondary.sm', { type: 'button', onclick: e => guard(async () => { await api.draftSent(d.id); await route(); toast('标好了'); }, e.currentTarget) }, '标为已发'))),
@@ -501,9 +502,19 @@ async function drafts(tab) {
   const ds = await api.drafts();
   const pending = ds.filter(d => !d.sent_at), sent = ds.filter(d => d.sent_at);
   const cur = tab === 'sent' ? sent : pending;
+  // 按种类筛：页面里切换，不改网址
+  const K = [['全部', () => true], ['到货清单', d => d.kind === '到货清单'], ['累计公示', d => d.kind === '累计公示'], ['回执', d => d.kind === '回执'],
+    ['其他', d => !['到货清单', '累计公示', '回执'].includes(d.kind)]];
+  const fil = h('div.filters'); const box = h('div.stack');
+  const draw = k => {
+    mount(fil, K.map(([t, fn]) => h('button.filter', { type: 'button', class: t === k ? 'on' : '', onclick: () => draw(t) }, `${t} ${cur.filter(fn).length}`)));
+    const list = cur.filter(K.find(x => x[0] === k)[1]);
+    mount(box, list.length ? list.map(draftCard) : empty('这一类没有消息'));
+  };
+  if (cur.length) draw('全部');
   show('#/drafts', head('待发消息', '复制发到微信群或私聊，发完点「标为已发」'),
     h('nav.tabs', {}, h('a', { href: '#/drafts', class: tab !== 'sent' ? 'on' : '' }, '待发送', cnt(pending.length, true)), h('a', { href: '#/drafts/sent', class: tab === 'sent' ? 'on' : '' }, '已发送', cnt(sent.length))),
-    cur.length ? h('div.stack', {}, cur.map(draftCard)) : empty(tab === 'sent' ? '还没有发过的消息' : '都发完了', tab === 'sent' ? null : '核对包裹、发布新批次时，系统会写好消息放在这里。'));
+    cur.length ? [fil, box] : empty(tab === 'sent' ? '还没有发过的消息' : '都发完了', tab === 'sent' ? null : '核对包裹、发布新批次时，系统会写好消息放在这里。'));
 }
 async function people() {
   const cs = await api.canteens();

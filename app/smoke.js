@@ -243,6 +243,7 @@ async function main() {
     check('这趟清点的包裹都核对过了：出到货清单，用实收数（1 桶），不用登记数（2 桶）', ver.arrival.length === 1 && ver.arrival[0].includes('柳溪村长辈食堂收到：压榨一级花生油 1 桶（5L）') && !ver.arrival[0].includes('2 桶') && ver.arrival[0].includes('感谢小鹿'), JSON.stringify(ver.arrival));
     const sum1 = (await post(`/api/center/batch/${nb.id}/summary-draft`)).json;
     check('累计公示：需要、认捐、实收（只算核对过的），差的写还在查', sum1.text.startsWith('柳溪1201 截至') && sum1.text.includes('油需要 5 桶，认捐 2 桶，实收 1 桶，差的 1 桶还在查') && sum1.text.includes('鸡蛋需要 300 枚，认捐 350 枚，实收 0 枚') && !sum1.updated, sum1.text);
+    check('累计公示：还没到、没清点核对的写「在路上或等清点」，不写成「还在查」', sum1.text.includes('鸡蛋需要 300 枚，认捐 350 枚，实收 0 枚，还有 350 枚在路上或等清点。') && (sum1.text.match(/还在查/g) || []).length === 1, sum1.text);
     const sum2 = (await post(`/api/center/batch/${nb.id}/summary-draft`)).json;
     let drafts = (await get('/api/center/drafts')).json;
     check('再点一次累计公示：更新没发的那条，不另写一条', sum2.updated && sum2.id === sum1.id && drafts.filter(d => d.kind === '累计公示' && !d.sent_at).length === 1);
@@ -310,6 +311,7 @@ async function main() {
     check('这趟都核对过了：到货清单把两个包裹的实收合在一起，致谢写到人', v7.arrival.length === 1 && v7.arrival[0].includes('东北大米 2 袋（10kg）') && v7.arrival[0].includes('鸡蛋 30 枚') && v7.arrival[0].includes('小鹿') && v7.arrival[0].includes(eggPledge.donor_name), JSON.stringify(v7.arrival));
     const sum4 = (await post(`/api/center/batch/${nb.id}/summary-draft`)).json;
     check('核对以后累计公示的实收跟着变；单位不同的另列，不硬换算', sum4.text.includes('实收 30 枚，另收到 1 盒（30枚装）') && sum4.id === sum1.id, sum4.text);
+    check('单位混着时只说有没有：「还有的在路上或等清点」', sum4.text.includes('另收到 1 盒（30枚装），还有的在路上或等清点'), sum4.text);
     drafts = (await get('/api/center/drafts')).json;
     check('每趟只出一条到货清单', drafts.filter(d => d.kind === '到货清单').length === 2);
 
