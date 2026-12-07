@@ -217,6 +217,8 @@ async function main() {
     check('页面里没有浏览器自带的 confirm / prompt / alert 弹窗', !native.length, native.join(','));
     const noFx = ['donor', 'volunteer', 'center'].filter(f => !fs.readFileSync(path.join(__dirname, `public/${f}.html`), 'utf8').includes('src="/static/js/fx.js"'));
     check('三个页面都引入了特效层 fx.js', !noFx.length, noFx.join(','));
+    const darkable = ['donor', 'volunteer', 'center'].filter(f => !fs.readFileSync(path.join(__dirname, `public/${f}.html`), 'utf8').includes('<meta name="color-scheme" content="light">'));
+    check('三个页面都声明只用浅色（微信深色模式不把白卡反色）', !darkable.length, darkable.join(','));
     const online = ['fx.js', 'icons.js'].filter(f => /https?:\/\//.test(js[f] || 'http://缺文件'));
     check('fx.js、icons.js 里没有 http:// 或 https://（不联网加载）', !online.length, online.join(','));
     const st1 = await fetch(`${BASE}/static/js/ui.js`); const lm = st1.headers.get('last-modified');
