@@ -83,8 +83,11 @@ async function readStream(res) {
 }
 
 // 文字发给模型前遮掉手机号、身份证号（图片靠上传的人在页面上涂黑）
+// 手机号：连写、按 3-4-4 带空格或横线、前面带 86 / +86 都遮；身份证号：18 位（6-8-4 可带空格），中间得是像样的出生日期，免得把 18 位订单号当成身份证号
+const ID_RE = /(?<![\dA-Za-z])\d{6}[\s-]?(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?\d{3}[\dXx](?![\dA-Za-z])/g;
+const PHONE_RE = /(?<!\d)(?:\+?86[\s-]?)?1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?!\d)/g;
 function maskText(t) {
-  return String(t).replace(/(?<!\d)1[3-9]\d{9}(?!\d)/g, '[手机号]').replace(/(?<![\dA-Za-z])\d{17}[\dXx](?![\dA-Za-z])/g, '[身份证号]');
+  return String(t).replace(ID_RE, '[身份证号]').replace(PHONE_RE, '[手机号]');
 }
 // 返回 { result, model, ms, credits }。失败（连不上、出错、超时、读不懂）抛 502，提示手动填写；
 // err.credits 带上已知扣掉的积分（超时时不知道，为 null）

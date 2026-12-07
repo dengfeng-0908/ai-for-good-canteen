@@ -146,6 +146,10 @@ async function main() {
     const chat = fs.readFileSync(path.join(__dirname, 'public/demo/s14_chat.txt'), 'utf8');
     const cp = (await post(`/api/center/batch/${nb.id}/import/preview`, { text: chat + '\n小鹿：有事打我 13912345678' })).json;
     check('群里文字发给模型前遮掉手机号', !wbLastBody.includes('13912345678') && wbLastBody.includes('[手机号]'));
+    const { maskText } = require('./lib/vision');
+    const masked = ['13912345678', '139 1234 5678', '139-1234-5678', '+86 139 1234 5678', '330102199001011234', '330102 19900101 123X'].map(maskText);
+    const kept = ['韵达 4320587963421', '申通 772039584716205', '7720 1391 2345 678', '订单号 230512345678901234', '取件码 12-4-3315', '0571-87654321'];
+    check('遮手机号、身份证号：带空格、横线、+86 的也遮；运单号、取件码、18 位订单号、座机不误遮', masked.every(x => /^\[(手机号|身份证号)\]$/.test(x)) && kept.every(x => maskText(x) === x), JSON.stringify(masked));
     check('群里文字交 WorkBuddy 读成 2 条认捐，带积分', cp.kind === 'chat' && cp.rows.length === 2 && cp.rows[0].donor === '小鹿' && cp.rows[1].unit === '袋' && cp.credits === 0.05, JSON.stringify(cp).slice(0, 200));
     await post(`/api/center/batch/${nb.id}/import/commit`, { source: 'chat', rows: [
       { donor: '小鹿', item: '菜籽油', qty_raw: '两桶', qty: 2, unit: '桶', change: '新增' },
@@ -731,6 +735,17 @@ async function main() {
     check('同一驿站同一取件码、运单号不一样：算新包裹进「待取」，不并进已取的旧包裹', again.packages.length === 1 && again.packages[0].id !== pA.id && again.packages[0].status === '待取', JSON.stringify(again.packages));
     const same = (await post(`/api/pub/batch/${slug}/register`, { photoIds: [], card: { packages: [{ ...S05[0], waybill: null }], items: [] }, name: '示意', tail: '' }, { ip: '198.51.100.61' })).json;
     check('只有取件码和取件点、没写运单号：照旧认成同一个包裹', same.packages[0].id === pA.id, JSON.stringify(same.packages));
+
+    console.log('正常件：登记没写数量的不算');
+    const nq = (await post(`/api/pub/batch/${slug}/register`, { photoIds: [], card: { packages: [{ courier: '圆通速递', waybill: 'YT0000000888', pickup_code: '9-9-0888', pickup_place: '柳溪村便民驿站', arrival_text: '今天 10:00' }], items: [{ name: '挂面', qty: '', unit: '箱' }] }, name: '示意', tail: '' }, { ip: '198.51.100.62' })).json.packages[0];
+    await post(`/api/vol/pkg/${nq.id}/picked`, {}, { token: volToken });
+    const gq = (await post('/api/vol/photo', { kind: 'goods', image: JPEG, packageId: nq.id }, { token: volToken })).json.photoId;
+    await post(`/api/vol/pkg/${nq.id}/count`, { goodsPhotoIds: [gq], items: [{ name: '挂面', qty: 3, unit: '箱' }] }, { token: volToken });
+    await post('/api/vol/trip/confirm', { confirmerName: '厨房某某（示意）', dissent: {} }, { token: volToken });
+    await post('/api/pub/try/center', {});
+    const nqd = (await get(`/api/center/batch/${nb.id}`)).json.packages.find(p => p.id === nq.id);
+    check('登记没写数量：清点填几都不标「对不上」，但也不算正常件，不进一次核对', nqd.status === '已清点' && !nqd.flags.length && nqd.normal === false, JSON.stringify(nqd));
+    check('硬塞进一次核对也会被挡回', (await post(`/api/center/batch/${nb.id}/verify-normal`, { ids: [nq.id] }, { expect: 409 })).status === 409);
 
     console.log('其他硬规矩');
     const { DatabaseSync } = require('node:sqlite');

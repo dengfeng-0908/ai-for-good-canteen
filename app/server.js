@@ -247,7 +247,11 @@ function qtyGap(pl, items) {
     .map(i => Math.abs(Number(i.qty) - pl.qty)).filter(Number.isFinite);
   return gaps.length ? Math.min(...gaps) : Infinity;
 }
-function sharesKeyChar(a, b) { return ['油', '米', '蛋', '面', '盐'].some(k => a.includes(k) && b.includes(k)); }
+// 同品类：按名字里的关键字归类，酱油单算一类（不然「酱油」和「花生油」都带「油」会被当成一类）
+function sharesKeyChar(a, b) {
+  const kind = n => (n.includes('酱油') ? '酱油' : ['油', '米', '蛋', '面', '盐'].find(k => n.includes(k)));
+  return !!kind(a) && kind(a) === kind(b);
+}
 
 // ---------- 清点：和登记对不上要选原因 ----------
 function itemMismatch(expected, it) {
@@ -877,7 +881,7 @@ on('GET', '/api/center/batch/:id', (req, { id }) => {
     batch: { ...b, demand: J(b.demand), canteen: cn.name, link: `${BASE_URL}/b/${b.slug}` },
     summary: s,
     pledges: db.all('SELECT * FROM pledges WHERE batch_id = ? AND deleted = 0 ORDER BY id', b.id).map(p => ({ ...p, uncertain: J(p.uncertain) })),
-    packages: db.all('SELECT * FROM packages WHERE batch_id = ? OR (batch_id IS NULL AND canteen_id = ?) ORDER BY id', b.id, b.canteen_id).map(p => ({ ...staffPackage(p, true), normal: isNormal(p) })),
+    packages: db.all('SELECT * FROM packages WHERE batch_id = ? OR (batch_id IS NULL AND canteen_id = ?) ORDER BY id', b.id, b.canteen_id).map(p => { const normal = isNormal(p); return { ...staffPackage(p, true), normal, counted: normal ? J(db.get('SELECT items FROM counts WHERE package_id = ?', p.id).items) : undefined }; }),
     drafts: db.all('SELECT * FROM drafts WHERE batch_id = ? ORDER BY id DESC', b.id).map(d => ({ ...d, to: draftTo(d) })),
   };
 });
@@ -1210,10 +1214,16 @@ function verifyOne(a, p, { batchId, regId, pledgeId, pub, allowed, keep, conclus
   return { ok: true, receipt, arrival: arrivalDrafts(p.id) };
 }
 // 正常件：清点完、食堂确认过，有人登记且登记写了物品，实收和登记一样，面单运单号没对不上，没有任何标记，批次已定
+// 登记的每样都要写了数量（没写数量时清点填几都不算「对不上」，不能当成对得上），实收每样都对上一样登记
 function isNormal(p) {
-  if (p.status !== '已清点' || p.flag_unclaimed || p.flag_mismatch || p.flag_problem || p.batch_candidate || !p.batch_id || !p.registration_id || !J(p.items).length) return false;
+  const reg = J(p.items);
+  if (p.status !== '已清点' || p.flag_unclaimed || p.flag_mismatch || p.flag_problem || p.batch_candidate || !p.batch_id || !p.registration_id || !reg.length) return false;
+  if (!reg.every(e => e.name && e.qty != null && e.qty !== '' && Number.isFinite(Number(e.qty)))) return false;
   const c = db.get('SELECT items, waybill_match FROM counts WHERE package_id = ?', p.id);
-  return !!c && c.waybill_match !== 0 && J(c.items).every(i => !i.mismatch);
+  if (!c || c.waybill_match === 0) return false;
+  const got = J(c.items);
+  const regOf = i => reg.find(e => i.name && (e.name.includes(i.name) || i.name.includes(e.name)));
+  return got.length === reg.length && got.every(i => { const e = regOf(i); return !i.mismatch && !i.reason && e && Number(i.qty) === Number(e.qty) && (!e.unit || e.unit === i.unit); });
 }
 // 正常件一次核对：只核对页面上列给人看过、现在仍是正常件的；照片没人逐张看过，一律先不公开，要公开进单个包裹勾
 on('POST', '/api/center/batch/:id/verify-normal', (req, { id }, body) => {
@@ -1381,8 +1391,9 @@ const server = http.createServer(async (req, res) => {
     // 使用说明、Pitch、测试记录的网页版：页面在 docs/site/（tools/build-docs.js 生成），配图在 docs/img/；别的文件不给
     if (p.startsWith('/docs/')) {
       const rel = p.slice(6) || 'pitch.html';
-      const base = /\.(jpg|png)$/.test(rel) ? DOCS : path.join(DOCS, 'site');
-      const f = path.normalize(path.join(base, rel));
+      const img = /\.(jpg|png)$/.test(rel);
+      const base = img ? path.join(DOCS, 'img') : path.join(DOCS, 'site');
+      const f = path.normalize(img ? path.join(DOCS, rel) : path.join(base, rel));
       if (!/\.(html|jpg|png)$/.test(rel) || !f.startsWith(base + path.sep)) return send(res, 404, '没有这个页面', { 'Content-Type': 'text/plain; charset=utf-8' });
       return serveStatic(req, res, f);
     }
