@@ -142,7 +142,7 @@ function pledgeSheet(slug, b, done) {
   };
   qty.addEventListener('input', sync);
   const items = h('div.opt-list', { role: 'radiogroup', 'aria-label': '捐哪一样' });
-  const drawItems = () => mount(items, lines.map(l => h('button.opt', { type: 'button', role: 'radio', disabled: l.short > 0 ? null : true,
+  const drawItems = () => mount(items, lines.map(l => h('button.need-opt', { type: 'button', role: 'radio', disabled: l.short > 0 ? null : true,
     'aria-checked': l === cur ? 'true' : 'false', class: l === cur ? 'on' : '', onclick: () => { cur = l; drawItems(); setQ(val()); } },
   tile(itemIconName(l.name), l.short > 0 ? 'lg' : 'lg gray'),
   h('span', {}, h('span.o-name', {}, l.name), h('span.o-sub', {}, l.short > 0 ? `还差 ${l.short} ${l.unit}` : '已经够了')),

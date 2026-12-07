@@ -444,15 +444,15 @@ details.timeline > summary::-webkit-details-marker { display: none; }
 
 /* 我来捐弹层（照样张 B2）：每样一张选项卡，选中绿框打勾；数量是一整个「－ 2 桶 ＋」步进器 */
 .opt-list { display: flex; flex-direction: column; gap: 10px; }
-.opt { font: inherit; display: grid; grid-template-columns: 48px 1fr 26px; gap: 14px; align-items: center; width: 100%; padding: 12px 14px; text-align: left; color: var(--ink-1); background: var(--bg-surface); border: 1.5px solid var(--line-strong); border-radius: 16px; cursor: pointer; }
-.opt .o-name { display: block; font-size: 17px; font-weight: 700; }
-.opt .o-sub { display: block; font-size: 15px; color: var(--amber-fg); font-weight: 600; }
-.opt .radio { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; color: #fff; }
-.opt.on { border: 2px solid var(--brand); padding: 11.5px 13.5px; }
-.opt.on .radio { background: var(--brand); border-color: var(--brand); }
-.opt:disabled { background: var(--bg-subtle); border-color: transparent; cursor: default; color: var(--ink-3); }
-.opt:disabled .o-sub { color: var(--ink-3); font-weight: 400; }
-.opt:disabled .radio { visibility: hidden; }
+.need-opt { font: inherit; display: grid; grid-template-columns: 48px 1fr 26px; gap: 14px; align-items: center; width: 100%; padding: 12px 14px; text-align: left; color: var(--ink-1); background: var(--bg-surface); border: 1.5px solid var(--line-strong); border-radius: 16px; cursor: pointer; }
+.need-opt .o-name { display: block; font-size: 17px; font-weight: 700; }
+.need-opt .o-sub { display: block; font-size: 15px; color: var(--amber-fg); font-weight: 600; }
+.need-opt .radio { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+.need-opt.on { border: 2px solid var(--brand); padding: 11.5px 13.5px; }
+.need-opt.on .radio { background: var(--brand); border-color: var(--brand); }
+.need-opt:disabled { background: var(--bg-subtle); border-color: transparent; cursor: default; color: var(--ink-3); }
+.need-opt:disabled .o-sub { color: var(--ink-3); font-weight: 400; }
+.need-opt:disabled .radio { visibility: hidden; }
 .stepper { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 6px; border-radius: 16px; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--line-strong), 0 2px 8px rgba(16, 24, 40, .05); }
 .stepper:focus-within { box-shadow: 0 0 0 2px var(--brand), 0 0 0 5px rgba(26, 106, 70, .12); }
 .stepper .st-btn { font: inherit; width: 46px; height: 46px; border-radius: 12px; border: 0; background: var(--bg-subtle); color: var(--ink-1); font-size: 24px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -725,7 +725,7 @@ input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline: 2
   .tabs a:not(.on):hover { color: var(--ink-1); background: rgba(255, 255, 255, .55); }
   .recent-item:hover { background: var(--bg-subtle); }
   .task-card:hover, .daily-card:hover { box-shadow: var(--shadow-card-hover); }
-  .opt:not(:disabled):not(.on):hover { border-color: var(--brand-line); }
+  .need-opt:not(:disabled):not(.on):hover { border-color: var(--brand-line); }
   .stepper .st-btn:not(:disabled):hover { background: var(--bg-hover); }
   .photo-pick .photo-zoom:hover::after, .thumbs > a:hover::after { opacity: 1; }
   .draft-card { transition: transform .16s ease, box-shadow .16s ease; }
