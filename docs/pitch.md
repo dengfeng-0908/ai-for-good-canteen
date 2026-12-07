@@ -2,7 +2,7 @@
 
 > 适用场景：AI 向善提案挑战 · 第 7 题（公益工作台），面向浙江省青螺公益服务中心「长辈食堂」项目。
 >
-> 讲述时长：3–5 分钟（共 10 页提纲）。线上演示：[canteen-demo.duckdns.org](https://canteen-demo.duckdns.org)｜[使用说明](usage.md)｜[测试记录](test-record.md)
+> 讲述时长：3–5 分钟（共 10 页提纲）。线上演示：[canteen-demo.duckdns.org/try](https://canteen-demo.duckdns.org/try)（选个身份看看）｜[使用说明](usage.md)｜[测试记录](test-record.md)
 
 ---
 
@@ -41,9 +41,10 @@
 - **捐赠人入口（募捐广场与批次页，不登录、可匿名）**：打开根网址就是募捐广场，能看各家食堂正缺什么、点「我来捐」直接认捐；每批也有单独链接，看筹物进度和收件信息，寄出后传下单或物流截图登记包裹。
 - **志愿者入口（专属链接、大字版）**：每家食堂一个专属链接，按取件点看大字取件码；到食堂拆包填实收，把手机递给食堂的人当场确认。
 - **中心入口（电脑端、加密码）**：发批次、导接龙、盯待处理清单、逐笔核对、复制草稿发群和导出表格。
+- **演示版多一页「选个身份看看」**：评委打开 `/try`，点一下就进捐赠人、志愿者或中心的页面，每页顶上的示意横幅也能随时换身份。正式使用时三种人各走各的入口，中心照样要密码，这一页只在演示版里开。
 - **每一步都留痕**：认捐、登记、实收分开记，不互相覆盖；每次改动都记下时间和操作人，操作记录本身不能改、不能删。
 
-**建议配图**：三端界面拼图——[30_donor_plaza.jpg](img/30_donor_plaza.jpg)、[05_volunteer_home.jpg](img/05_volunteer_home.jpg)、[12_center_overview.jpg](img/12_center_overview.jpg)。
+**建议配图**：选身份页 [36_try_entry.jpg](img/36_try_entry.jpg) 加三端界面拼图——[30_donor_plaza.jpg](img/30_donor_plaza.jpg)、[05_volunteer_home.jpg](img/05_volunteer_home.jpg)、[12_center_overview.jpg](img/12_center_overview.jpg)。
 
 ---
 
