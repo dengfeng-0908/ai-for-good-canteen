@@ -81,11 +81,24 @@ CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit BEGIN SELECT
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, '操作记录不能删'); END;
 `;
 
+// 老库补列：表已经在了，CREATE TABLE IF NOT EXISTS 不会加新列。缺哪列就加哪列，原有数据不动
+const ADD_COLUMNS = {
+  // 批次的收件信息（志愿者服务点的公开收件人、电话、地址），公开在批次页上
+  batches: { recv_name: 'TEXT', recv_phone: 'TEXT', recv_address: 'TEXT' },
+};
+function migrate(db) {
+  for (const [table, cols] of Object.entries(ADD_COLUMNS)) {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+    for (const [col, type] of Object.entries(cols)) if (!have.has(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+  }
+}
+
 function open(dataDir, secret) {
   fs.mkdirSync(path.join(dataDir, 'photos'), { recursive: true });
   const db = new DatabaseSync(path.join(dataDir, 'canteen.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  migrate(db);
   const key = crypto.createHash('sha256').update('enc:' + secret).digest();
   const hkey = crypto.createHash('sha256').update('hmac:' + secret).digest();
 

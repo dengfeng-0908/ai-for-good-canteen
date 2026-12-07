@@ -305,6 +305,15 @@ details.more > .body { display: flex; flex-direction: column; gap: var(--sp-3); 
 .need-nums { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--text-sm); color: var(--ink-2); }
 .need-nums b { color: var(--ink-1); font-variant-numeric: tabular-nums; }
 .need-nums .other { color: var(--st-mismatch-fg); }
+/* 中心批次页：寄到哪 */
+.recv-row { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--text-sm); flex-wrap: nowrap; }
+/* 寄到这里：首屏醒目 */
+.ship-to { border: 2px solid var(--brand); display: flex; flex-direction: column; gap: var(--sp-3); }
+.ship-to .kv { font-size: var(--text-md); }
+.ship-to .kv dd.addr { font-weight: 700; }
+.enough { background: var(--brand-soft); border-radius: var(--radius-md); padding: 8px 10px; font-size: var(--text-sm); color: var(--brand); display: flex; flex-direction: column; gap: 4px; }
+.enough .elsewhere { display: flex; flex-direction: column; gap: 2px; }
+.enough .elsewhere a { font-weight: 700; }
 .receipt { background: var(--brand-soft); border: 1px solid var(--brand-line); border-radius: var(--radius-md); padding: 12px; white-space: pre-wrap; font-size: var(--text-sm); line-height: 1.6; }
 .pkg-line { display: flex; align-items: center; gap: var(--sp-3); }
 .pkg-line .main { flex: 1; min-width: 0; }

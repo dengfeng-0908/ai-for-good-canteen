@@ -274,12 +274,66 @@ function receiptText(db, p, baseUrl) {
 }
 
 // ---------- 草稿 ----------
+// 收件信息拼成一行：能直接粘到购物软件的地址栏
+function recvLine(batch) {
+  return [batch.recv_name, batch.recv_phone, batch.recv_address].map(x => (x || '').trim()).filter(Boolean).join(' ');
+}
 function noticeDraft(batch, canteen, baseUrl) {
   const demand = JSON.parse(batch.demand).map(d => `${d.name} ${d.qty} ${d.unit}`).join('、');
   const ben = batch.beneficiaries ? `受益长辈 ${batch.beneficiaries} 位，` : '';
-  return `【${batch.code}】${canteen.name}筹物\n${ben}需要：${demand}。\n` +
-    (batch.arrive_window ? `建议寄达：${batch.arrive_window}。` : '') + (batch.deadline ? `接龙截止：${batch.deadline}。\n` : '') +
-    `请在接龙表里填，或在本群接龙。寄出后点这个链接登记一下，包裹到没到、用在哪，都能在这里看到：${baseUrl}/b/${batch.slug}`;
+  const time = [batch.arrive_window ? `建议寄达：${batch.arrive_window}。` : '', batch.deadline ? `接龙截止：${batch.deadline}。` : ''].join('');
+  return [`【${batch.code}】${canteen.name}筹物`, `${ben}需要：${demand}。`, time || null,
+    batch.recv_address ? `寄到：${recvLine(batch)}（志愿者取回后送到食堂）` : null,
+    `请在接龙表里填，或在本群接龙。寄出后点这个链接登记一下，包裹到没到、用在哪，都能在这里看到：${baseUrl}/b/${batch.slug}`].filter(Boolean).join('\n');
+}
+// 到货清单（入库单）：一趟清点里这一批的包裹，只用核对过的实收；同名、同单位、同规格的加在一起
+function arrivalDraft(db, trip, batch, pkgs, baseUrl) {
+  const cn = db.get('SELECT name FROM canteens WHERE id = ?', batch.canteen_id);
+  const sum = new Map(); const names = [];
+  for (const p of pkgs) {
+    const c = db.get('SELECT items FROM counts WHERE package_id = ?', p.id);
+    for (const it of c ? JSON.parse(c.items) : []) {
+      if (!(Number(it.qty) > 0)) continue;
+      const k = [it.name, it.unit || '', it.spec || ''].join('|');
+      const o = sum.get(k) || { name: it.name, unit: it.unit, spec: it.spec, qty: 0 };
+      o.qty += Number(it.qty); sum.set(k, o);
+    }
+    // 致谢：登记的称呼（匿名的写「一位爱心人士」）；没登记、认领到接龙的，用接龙里的名称（群里本来就公开）
+    const reg = p.registration_id ? db.get('SELECT display_name, anonymous FROM registrations WHERE id = ?', p.registration_id) : null;
+    const pl = !reg && p.pledge_id ? db.get('SELECT donor_name FROM pledges WHERE id = ?', p.pledge_id) : null;
+    const who = reg ? displayName(reg) : pl && pl.donor_name ? pl.donor_name : null;
+    if (who && !names.includes(who)) names.push(who);
+  }
+  const items = [...sum.values()].map(fmtQty).join('、') || '（没有数出东西）';
+  return `${fmtDate(trip.confirmed_at)}${cn.name}收到：${items}。感谢${names.length ? names.join('、') : '各位爱心人士'}。照片和进度：${baseUrl}/b/${batch.slug}`;
+}
+// 累计公示：需要、认捐、实收（只算核对过的）。单位不同的原样列出，不硬换算
+function summaryDraft(db, batch, baseUrl, now = new Date()) {
+  const s = summarize(db, batch);
+  const parts = s.lines.map(L => {
+    let t = `${L.name}需要 ${L.qty} ${L.unit}，认捐 ${L.pledged} ${L.unit}`;
+    if (L.otherUnits.length) t += `（另有 ${L.otherUnits.map(fmtQtyNoName).join('、')} 没折算）`;
+    t += `，实收 ${L.arrived} ${L.unit}`;
+    if (L.arrivedOther.length) t += `（另收到 ${L.arrivedOther.map(fmtQtyNoName).join('、')}）`;
+    const gap = L.pledged - L.arrived;
+    if (L.otherUnits.length || L.arrivedOther.length) { if (gap > 0) t += '，差的还在查'; }
+    else if (gap > 0) t += `，差的 ${gap} ${L.unit}还在查`;
+    return t;
+  });
+  return `${batch.code} 截至 ${fmtDate(now.toISOString())}：${parts.join('；')}。每个包裹的记录：${baseUrl}/b/${batch.slug}`;
+}
+
+// ---------- 导出表格 ----------
+// CSV：UTF-8 带 BOM（WPS、Excel 直接打开不乱码）。以 = + - @ 开头的格子前面加 '，免得表格软件当公式执行；
+// 很长的纯数字（运单号）前面加制表符，免得被显示成科学计数法、丢掉后几位
+function csvCell(v) {
+  let s = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  else if (/^\d{11,}$/.test(s)) s = '\t' + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function toCsv(header, rows) {
+  return '\uFEFF' + [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 function pickupReminder(volName, canteen, place, n, days, link) {
   return `${volName}，${canteen.village}这边${place}有 ${n} 个包裹，最早的已经到了 ${days} 天，方便时去取一趟。取件码在您的页面上：${link}`;
@@ -290,5 +344,5 @@ function httpErr(status, msg) { const e = new Error(msg); e.status = status; ret
 module.exports = {
   STEPS, STEP_COL, REASONS, ANON, daysSince, fmtDay, fmtDate, fmtTime, parseArrival, parseQty, fmtQty, fmtQtyNoName, cnNum,
   matchDemand, parseTsv, parseSheet, looksLikeTable, advance, setFlag, flagsOf, tail4, isTailOnly,
-  summarize, publicPackage, displayName, stepDates, receiptText, noticeDraft, pickupReminder, httpErr,
+  summarize, publicPackage, displayName, stepDates, receiptText, noticeDraft, recvLine, arrivalDraft, summaryDraft, toCsv, pickupReminder, httpErr,
 };

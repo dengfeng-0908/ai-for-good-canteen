@@ -1,7 +1,7 @@
 // 中心：密码登录。总览（待办优先）、待处理清单、核对、批次、待发消息、志愿者链接、发布新批次。
 // 电脑上铺开；手机上宽表变卡片，不横向截断。
 import { center as api } from './api.js';
-import { h, $, mount, toast, clearToast, guard, demoBar, copy, statusTag, flagTags, confirmSheet, field, qtyText, itemText, pkgName } from './ui.js';
+import { h, $, mount, toast, clearToast, guard, demoBar, copy, statusTag, flagTags, confirmSheet, sheet, field, qtyText, itemText, pkgName } from './ui.js';
 
 // 食堂已收到：同单位的加总；单位不同的（比如需求按枚、收到 1 盒）原样列出
 const recvText = l => [l.arrived || !l.arrivedOther.length ? `${l.arrived} ${l.unit}` : null,
@@ -80,7 +80,19 @@ async function overview() {
             b.pickedNotCounted ? h('span.tag.issue', { title: '已取超过 2 天还没清点' }, `超时未清点 ${b.pickedNotCounted}`) : null] : h('span.tag.ok', {}, '暂无异常'))),
           h('td.r.act', {}, h('a.btn.sm', { href: `#/batch/${b.id}`, class: issues ? '' : 'secondary' }, '进入批次')));
       })))) : empty('还没有批次', '发布一批以后，捐赠人链接和筹物通知会自动写好。', h('a.btn', { href: '#/new' }, '＋ 发布新批次')),
+    canteenTotals(o.canteenTotals),
     usageFooter(o.usage));
+}
+// 各食堂累计：只算核对过的实收；单位不同的分开列，不换算
+function canteenTotals(rows) {
+  if (!rows || !rows.length) return null;
+  return [head('各食堂累计', '实收只算中心核对过的包裹；单位不同的分开列，不换算'),
+    h('section.card.flush', {}, h('table.table.cards', {},
+      h('thead', {}, h('tr', {}, ['食堂', '批次数', '核对过的包裹', '实收合计', '最近一批'].map((t, i) => h('th', { class: i && i !== 3 ? 'r' : '' }, t)))),
+      h('tbody', {}, rows.map(c => h('tr', {},
+        td('食堂', h('b', {}, c.canteen)), h('td.r.num', { 'data-label': '批次数' }, c.batches), h('td.r.num', { 'data-label': '核对过的包裹' }, c.verified),
+        td('实收合计', c.items.length ? h('div.need-pills', {}, c.items.map(i => h('span.need-pill', {}, itemText(i)))) : h('span.faint', {}, '还没有')),
+        h('td.r.num', { 'data-label': '最近一批' }, c.lastDate || '—'))))))];
 }
 function funnel(b) {
   const parts = [['在路上', b.packages - b.waiting - b.picked, 'transit'], ['待取', b.waiting, 'pickup'], ['已取', b.picked - b.counted, 'picked'], ['已清点', b.counted - b.verified, 'counted'], ['已核对', b.verified, 'done']];
@@ -107,10 +119,14 @@ async function newBatch() {
   const win = h('input', { placeholder: '比如 12月3日–12月8日' });
   const dl = h('input', { type: 'date' });
   const info = h('p.small.muted');
+  const rName = h('input', { placeholder: '比如 王老师' }), rPhone = h('input', { inputmode: 'tel', placeholder: '手机或座机' }), rAddr = h('input', { placeholder: '服务点的收件地址' });
+  let lastCanteen = null;
   const syncInfo = () => {
     const c = cs.find(x => x.id === +sel.value); if (!c) return;
     const v = c.volunteers[0];
-    mount(info, `收货：${c.address || c.village || c.name}　志愿者：${v ? v.name : '还没有（去「志愿者」页生成）'}`,
+    // 换了食堂才重填收件信息（默认用这家食堂上一批的；第一批用食堂地址和志愿者）
+    if (lastCanteen !== c.id) { lastCanteen = c.id; const r = c.recvDefault || {}; rName.value = r.name || ''; rPhone.value = r.phone || ''; rAddr.value = r.address || ''; }
+    mount(info, `志愿者：${v ? v.name : '还没有（去「志愿者」页生成）'}`,
       date.value ? h('span', { style: 'margin-left:12px' }, '批次编号：', h('b', {}, `${c.short}${date.value.slice(5, 7)}${date.value.slice(8, 10)}`)) : null);
   };
   sel.addEventListener('change', syncInfo); date.addEventListener('input', syncInfo);
@@ -126,6 +142,9 @@ async function newBatch() {
       h('h2', {}, '基本信息'),
       h('div.grid-3', {}, field('选择食堂', sel), field('筹集日期', date), field('受益长辈人数', ben)), info,
       h('hr.divider'),
+      h('div.row', {}, h('h2', {}, '寄到哪'), h('span.small.muted', {}, '会公开在捐赠人页面上，也写进筹物通知。默认带上这家食堂上一批的。')),
+      h('div.grid-3', {}, field('收件人', rName), field('收件电话', rPhone), field('收件地址', rAddr)),
+      h('hr.divider'),
       h('div.row', {}, h('h2', {}, '需要的物资'), h('button.btn.ghost.sm', { type: 'button', style: 'margin-left:auto', onclick: () => { mount(rows); addRow('油', 5, '桶'); addRow('米', 200, '斤'); addRow('鸡蛋', 300, '枚'); ben.value = '36'; date.value = `${d.getFullYear()}-12-01`; syncInfo(); } }, '演示用：填入示例需求')),
       rows, h('div', {}, h('button.btn.secondary.sm', { type: 'button', onclick: () => addRow() }, '＋ 加一行')),
       h('hr.divider'),
@@ -133,7 +152,8 @@ async function newBatch() {
       h('div.grid-2', {}, field('建议寄达时段', win), field('接龙截止日期', dl)),
       h('div.row', { style: 'margin-top:8px' }, h('button.btn', { type: 'button', onclick: e => guard(async () => {
         const demand = [...rows.querySelectorAll('.demand')].map(r => { const [n, q, u] = r.querySelectorAll('input'); return { name: n.value.trim(), qty: q.value.trim(), unit: u.value.trim() }; }).filter(x => x.name);
-        const r = await api.createBatch({ canteenId: +sel.value, collectDate: date.value, beneficiaries: ben.value.trim(), demand, arriveWindow: win.value.trim(), deadline: dl.value });
+        const r = await api.createBatch({ canteenId: +sel.value, collectDate: date.value, beneficiaries: ben.value.trim(), demand, arriveWindow: win.value.trim(), deadline: dl.value,
+          recv: { name: rName.value.trim(), phone: rPhone.value.trim(), address: rAddr.value.trim() } });
         history.pushState(null, '', `#/batch/${r.id}`); await route(); toast(`已发布 ${r.code}`);
       }, e.currentTarget) }, '发布这一批'), h('span.small.muted', {}, '发布后自动生成捐赠人链接和筹物通知'))));
   syncInfo();
@@ -151,12 +171,31 @@ async function batch(id, tab = 'progress', filter = 'all') {
   else if (tab === 'pledges') body = pledgeTab(d);
   else if (tab === 'drafts') body = d.drafts.length ? h('div.stack', {}, d.drafts.map(draftCard)) : empty('这一批还没有消息', '核对过的包裹会写好回执，发布时会写好筹物通知。');
   else body = progressTab(id, d);
+  const sumBtn = h('button.btn.secondary', { type: 'button', onclick: e => guard(async () => {
+    const r = await api.summaryDraft(id);
+    location.hash = `#/batch/${id}/drafts`; toast(r.updated ? '累计公示更新了，在「本批待发消息」里' : '累计公示写好了，在「本批待发消息」里');
+  }, e.currentTarget) }, '出累计公示');
   show('',
     h('section.card', {}, h('div.card-head', {},
       h('div', {}, h('h1', {}, b.canteen), h('div.muted', {}, `${b.code} · 第 ${b.round} 轮 · 接龙${b.pledge_status}`)),
-      h('div.right', {}, linkBtn, h('a.btn.secondary', { href: b.link, target: '_blank' }, '打开进度页')))),
+      h('div.right', {}, linkBtn, h('a.btn.secondary', { href: b.link, target: '_blank' }, '打开进度页'), sumBtn)),
+      recvRow(id, b)),
     h('nav.tabs', {}, tabs.map(([k, t, n]) => h('a', { href: `#/batch/${id}/${k}`, class: tab === k ? 'on' : '' }, t, n != null ? cnt(n, k === 'drafts') : null))),
     body);
+}
+// 寄到哪：公开在捐赠人页面上；中心随时能改，没发的筹物通知跟着改
+function recvRow(id, b) {
+  const edit = () => guard(async () => {
+    const n = h('input', { value: b.recv_name || '' }), p = h('input', { value: b.recv_phone || '', inputmode: 'tel' }), a = h('input', { value: b.recv_address || '' });
+    const ok = await sheet({ title: '改收件信息', text: '会公开在捐赠人页面上。还没发的筹物通知会跟着改。', body: h('div.stack.tight', {}, field('收件人', n), field('收件电话', p), field('收件地址', a)),
+      actions: [{ text: '保存', value: true }, { text: '取消', kind: 'secondary', value: false }] });
+    if (!ok) return;
+    const r = await api.setRecv(id, { name: n.value.trim(), phone: p.value.trim(), address: a.value.trim() });
+    await route(); toast(r.changed ? '改好了' : '没有改动');
+  });
+  return h('div.row.recv-row', {}, h('span.muted', {}, '寄到：'),
+    b.recv_address ? h('span.grow', {}, [b.recv_name, b.recv_phone, b.recv_address].filter(Boolean).join('　')) : h('span.grow.t-orange', {}, '还没填收件信息，捐赠人页面上不显示寄到哪'),
+    h('button.btn.ghost.sm', { type: 'button', onclick: edit }, b.recv_address ? '修改' : '填写'));
 }
 function progressTab(id, d) {
   const importBox = h('div.stack');
@@ -246,7 +285,8 @@ function pkgTab(id, list, filter) {
   const cur = F.find(f => f[0] === filter) || F[0];
   const shown = list.filter(cur[2]);
   return h('div.stack', {},
-    h('div.filters', {}, F.map(([k, t, fn]) => h('a.filter', { href: `#/batch/${id}/packages/${k}`, class: k === cur[0] ? 'on' : '', style: 'text-decoration:none' }, `${t} ${list.filter(fn).length}`))),
+    h('div.row', {}, h('div.filters.grow', {}, F.map(([k, t, fn]) => h('a.filter', { href: `#/batch/${id}/packages/${k}`, class: k === cur[0] ? 'on' : '', style: 'text-decoration:none' }, `${t} ${list.filter(fn).length}`))),
+      dlBtn(api.exportUrl('packages', id))),
     shown.length ? h('section.card.flush', {}, h('table.table.cards', {},
       h('thead', {}, h('tr', {}, ['快递与运单', '取件点与取件码', '捐赠人', '状态', '标记', '来源', ''].map(t => h('th', {}, t)))),
       h('tbody', {}, shown.map(p => h('tr.click', { onclick: e => { if (!e.target.closest('a,button')) location.hash = `#/pkg/${p.id}`; } },
@@ -284,10 +324,14 @@ async function lists(tab) {
   const T = [['nopickup', '没人取', L.noPickup], ['mismatch', '对不上 / 有问题', L.mismatch], ['unclaimed', '待认领', L.unclaimed]];
   const cur = T.find(t => t[0] === tab) || T.find(t => t[2].length) || T[0];
   const body = { nopickup: noPickupCard, mismatch: mismatchCard, unclaimed: unclaimedCard }[cur[0]];
-  show('#/lists', head('待处理清单', '包裹处理完（如已取件、已核对）会自动移出'),
+  // 「没人取」页签下载的是所有还在待取的包裹（不只满 3 天的）
+  const dl = { nopickup: ['waiting', '下载待领取清单（所有待取的）'], mismatch: ['mismatch', '下载差异表'], unclaimed: ['unclaimed', '下载待认领清单'] }[cur[0]];
+  show('#/lists', head('待处理清单', '包裹处理完（如已取件、已核对）会自动移出', dlBtn(api.exportUrl(dl[0]), dl[1])),
     h('nav.tabs', {}, T.map(([k, t, arr]) => h('a', { href: `#/lists/${k}`, class: k === cur[0] ? 'on' : '' }, t, cnt(arr.length, true)))),
     cur[2].length ? h('div.stack', {}, cur[2].map(body)) : empty('这张清单是空的', '没有要处理的包裹。'));
 }
+// 下载表格：WPS、Excel 直接打开
+const dlBtn = (href, text = '下载表格') => h('a.btn.secondary.sm', { href, download: '' }, text);
 function noPickupCard(p) {
   return h('section.card.bar-red', {},
     h('div.card-head', {}, h('div', {}, h('div.title.t-red', {}, `到了 ${p.days} 天`), h('div.muted', {}, pkgTitle(p))), h('div.right', {}, statusTag(p.status))),

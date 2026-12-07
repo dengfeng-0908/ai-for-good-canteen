@@ -29,6 +29,7 @@ export const donor = {
   register: (slug, data) => post(`/api/pub/batch/${enc(slug)}/register`, data),
   mine: (slug, tokens) => post(`/api/pub/batch/${enc(slug)}/mine`, { tokens }),
   recover: (slug, tail) => post(`/api/pub/batch/${enc(slug)}/recover`, { tail }),
+  elsewhere: slug => get(`/api/pub/batch/${enc(slug)}/elsewhere`),
 };
 
 export const volunteer = {
@@ -55,6 +56,10 @@ export const center = {
   addVolunteer: (canteenId, name, phone) => post('/api/center/volunteers', { canteenId, name, phone }),
   createBatch: data => post('/api/center/batches', data),
   batch: id => get(`/api/center/batch/${id}`),
+  setRecv: (id, recv) => post(`/api/center/batch/${id}/recv`, recv),
+  summaryDraft: id => post(`/api/center/batch/${id}/summary-draft`),
+  // 下载表格：浏览器直接打开这个地址（带着中心的登录），由服务器给文件
+  exportUrl: (list, batchId) => `/api/center/export/${list}${batchId ? `?batch=${batchId}` : ''}`,
   importPreview: (id, text) => post(`/api/center/batch/${id}/import/preview`, { text }),
   importCommit: (id, data) => post(`/api/center/batch/${id}/import/commit`, data),
   convert: (pledgeId, n) => post(`/api/center/pledge/${pledgeId}/convert`, { n }),

@@ -45,8 +45,28 @@ function receiptBox(p) {
     h('div.row', {}, h('button.btn.secondary.sm', { type: 'button', onclick: e => copy(p.receipt, e.currentTarget) }, '复制回执')));
 }
 
+// 寄到这里：收件人、电话（点了直接打）、地址，一键复制成一行
+function shipTo(r) {
+  if (!r) return null;
+  const line = [r.name, r.phone, r.address].filter(Boolean).join(' ');
+  return h('section.card.ship-to', {},
+    h('h2', {}, '寄到这里'),
+    h('dl.kv', {},
+      r.name ? [h('dt', {}, '收件人'), h('dd', {}, h('b', {}, r.name))] : null,
+      r.phone ? [h('dt', {}, '电话'), h('dd', {}, h('a.mono', { href: `tel:${r.phone.replace(/[^\d+]/g, '')}` }, r.phone))] : null,
+      h('dt', {}, '地址'), h('dd.addr', {}, r.address)),
+    h('button.btn.block', { type: 'button', onclick: e => copy(line, e.currentTarget, '已复制，粘到购物软件的收货地址里') }, '复制收件信息'),
+    h('p.small.muted', {}, '包裹寄到这个服务点，志愿者取回后送到食堂。'));
+}
+// 已经够了的那样，别的食堂还缺的话列出来
+function elsewhereFor(name, ew) {
+  const it = ew.items.find(x => x.name === name);
+  if (!it) return null;
+  return h('div.elsewhere', {}, it.batches.map(o => h('a', { href: `/b/${o.slug}` }, `${o.canteen}还差 ${o.short} ${o.unit}${o.name}，去看看 ›`)));
+}
+
 async function home() {
-  const b = await api.batch(slug);
+  const [b, ew] = await Promise.all([api.batch(slug), api.elsewhere(slug).catch(() => ({ items: [] }))]);
   document.title = `${b.canteen} · ${b.code}（示意）`;
   const mine = store.tokens().length ? (await api.mine(slug, store.tokens())).packages : [];
   const mineIds = new Set(mine.map(p => p.id));
@@ -66,15 +86,17 @@ async function home() {
         h('span.right', {}, h('span.tag', { class: b.pledgeStatus === '进行中' ? 'pickup' : 'ok' }, b.pledgeStatus === '进行中' ? '正在筹集' : b.pledgeStatus))),
       h('div.meta', {}, b.beneficiaries ? h('span', {}, '受益长辈 ', h('b', {}, b.beneficiaries), ' 位') : null,
         b.arriveWindow ? h('span', {}, '建议寄达 ', h('b', {}, b.arriveWindow)) : null, b.deadline ? h('span', {}, '截止 ', h('b', {}, b.deadline)) : null)),
+    shipTo(b.recipient),
     h('section.card', {},
       h('div', {}, h('h2', {}, '还差多少'), h('p.small.muted', { style: 'margin-top:4px' }, '按认捐算；「食堂已收到」是清点、核对过的数')),
       h('div', {}, b.demand.map(d => {
         const full = d.pledged >= d.qty; const pct = q => `${Math.min(100, d.qty ? q / d.qty * 100 : 0)}%`;
         return h('div.need-line', {},
-          h('div.need-top', {}, h('span.name', {}, d.name), h('span.state', { class: full ? 'full' : 'short' }, full ? (d.pledged > d.qty ? `已满（多 ${d.pledged - d.qty} ${d.unit}）` : '已满') : `还差 ${d.qty - d.pledged} ${d.unit}`)),
+          h('div.need-top', {}, h('span.name', {}, d.name), h('span.state', { class: full ? 'full' : 'short' }, full ? '已经够了' : `还差 ${d.qty - d.pledged} ${d.unit}`)),
           h('div.meter', { role: 'img', 'aria-label': `已认捐 ${d.pledged} / 需要 ${d.qty} ${d.unit}` }, h('i', { style: `width:${pct(d.pledged)}` })),
           h('div.need-nums', {}, h('span', {}, '已认捐 ', h('b', {}, `${d.pledged} / ${d.qty}`), ` ${d.unit}`), h('span', {}, '食堂已收到 ', h('b', {}, recvText(d))),
-            d.otherUnits.length ? h('span.other', {}, '另有 ', d.otherUnits.map(o => `${o.qty ?? '?'} ${o.unit || ''}`).join('、'), `（待折算成${d.unit}）`) : null));
+            d.otherUnits.length ? h('span.other', {}, '另有 ', d.otherUnits.map(o => `${o.qty ?? '?'} ${o.unit || ''}`).join('、'), `（待折算成${d.unit}）`) : null),
+          full ? h('div.enough', {}, h('p', {}, '这一样已经够了，暂时不需要再寄。已经寄出的照常登记。'), elsewhereFor(d.name, ew)) : null);
       }))),
     h('div.stack.tight', {},
       h('button.btn.lg.block', { type: 'button', onclick: () => guard(register) }, '我寄了，登记一下'),
