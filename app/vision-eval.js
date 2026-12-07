@@ -48,7 +48,7 @@ function scoreItems(ti, got) {
 const SHOT = [['快递公司', 'courier'], ['运单号', 'waybill'], ['取件码', 'pickup_code'], ['取件地点', 'pickup_place'], ['时间', 'arrival_text']];
 // 面单：「送至」提示词只要村和食堂一级，含有标准答案里的村名和「长辈食堂」就算对；「件数」在标准答案的备注里
 const LABEL = [['快递公司', 'courier'], ['运单号', 'waybill'],
-  ['送至', 'dest', (w, g) => !!w && !!g && g.includes(w.replace(/长辈食堂$/, '')) && g.includes('长辈食堂')],
+  ['送至', 'dest', (w, g) => { const v = /[^某镇\s]+?村/.exec(w || ''); return !!v && !!g && g.includes(v[0]) && g.includes('长辈食堂'); }],
   ['件数', 'piece', (t, g, row) => same((row['备注'] || '').replace(/^件数[:：]/, ''), g)]];
 
 async function one(id) {
