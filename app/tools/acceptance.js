@@ -67,6 +67,17 @@ async function main() {
     await C.post('/api/center/login', { password: PW });
     const IMG = sampleJpeg('s10_arrival_list');
 
+    // ---------- 未取包裹进清单（造完数据、还没开始取件时查） ----------
+    // 机构目标：未取包裹进入清单的比例 100%。到站满 3 天还「待取」的都要在「没人取」清单里，所有「待取」的都要在待领取清单表格里
+    console.log('未取包裹进清单');
+    const allPk = [...new Map((await Promise.all((await C.get('/api/center/overview')).batches.map(b => C.get(`/api/center/batch/${b.id}`)))).flatMap(d => d.packages).map(p => [p.id, p])).values()];
+    const waitingPk = allPk.filter(p => p.status === '待取'), duePk = waitingPk.filter(p => p.days >= 3);
+    const noPick = (await C.get('/api/center/lists')).noPickup;
+    const wRows = (await C.text('/api/center/export/waiting')).replace(/^\uFEFF/, '').trim().split('\n').length - 1;
+    const sources = [...new Set(waitingPk.map(p => p.source))];
+    check(`到站满 3 天还没人取的 ${duePk.length} 件，全部进「没人取」清单，清单里也没有别的`, duePk.length > 0 && duePk.every(p => noPick.some(x => x.id === p.id)) && noPick.length === duePk.length, `${noPick.length} / ${duePk.length}`);
+    check(`「待取」的 ${waitingPk.length} 件全部进待领取清单表格`, wRows === waitingPk.length, `${wRows} / ${waitingPk.length}`);
+
     // ---------- 示意剧本：柳溪1201 剩下的包裹 ----------
     const lxBatch = await C.get(`/api/center/batch/${S.batchId}`);
     const all = lxBatch.packages;
@@ -228,7 +239,7 @@ async function main() {
     const failed = checks.filter(c => !c.ok);
     const esc = s => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
     const md = [
-      `# 验收自查：抽 10 笔对账、合规扫描、三份改写样例`, '',
+      `# 验收自查：抽 10 笔对账、合规扫描、未取包裹进清单、三份改写样例`, '',
       `由 \`app/tools/acceptance.js\` 生成（代码 \`demo\` 分支 ${commit}，${new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')} 北京时间）。` +
       '在临时实例上用 `tools/seed-demo.js` 造和线上同一套示意数据，再照脚本里的示意剧本把柳溪1201 剩下的包裹取件、清点、核对。数据全部是编的示意样例；草稿里的链接指向那个临时实例，线上打不开。', '',
       `结果：${checks.length} 项检查，${failed.length ? `${failed.length} 项没通过` : '全部通过'}。`, '',
@@ -243,7 +254,11 @@ async function main() {
       '把对外的东西都扫一遍：公开接口（募捐广场、每一批的批次页和筹满推荐、「我登记的包裹」、尾号找回）、中心「待发消息」里的全部草稿、中心能下载的全部表格。', '',
       ...scans.map(s => `- ${s.label}：扫了 ${s.n} 份，${s.hits.length ? '命中：' + s.hits.join('；') : '没有命中'}。`), '',
       '这些规矩在 `npm run smoke` 里也有逐条断言（见测试记录第 2 节）；这里是在整套示意数据走完以后再总扫一遍。', '',
-      '## 3. 三份改写样例', '',
+      '## 3. 未取包裹进清单', '',
+      `机构目标：未取包裹进入清单的比例 100%。这套示意数据里「待取」的包裹 ${waitingPk.length} 件，来自${sources.join('、')}；其中到站满 3 天的 ${duePk.length} 件。`,
+      `结果：到站满 3 天的 ${duePk.length} 件全部在中心「到站满 3 天没人取」清单里（清单共 ${noPick.length} 件，没有多出来的）；待领取清单表格 ${wRows} 行，对上「待取」的 ${waitingPk.length} 件。`,
+      '只算已经登记进系统的包裹（捐赠人登记、志愿者传取件短信、驿站补录）；没人登记、也没人传短信的包裹，系统不知道它存在，这一条做不到。', '',
+      '## 4. 三份改写样例', '',
       '都是系统按记录写好的草稿，放在中心「待发消息」里，中心看过、改好再自己复制发出去；系统不自动往群里发。草稿用固定模板拼出来，不交给模型写，所以不会冒出替机构许诺的话。', '',
       ...samples.flatMap(([n, d]) => [`### ${n}`, '', '```text', d ? d.text : '（没有生成）', '```', '']),
       failed.length ? ['## 没通过的检查', '', ...failed.map(c => `- ${c.name}：${c.extra}`), ''].join('\n') : '',
