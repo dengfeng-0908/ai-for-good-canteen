@@ -86,12 +86,12 @@ img { max-width: 100%; }
 .card { background: var(--bg-surface); border: 1px solid var(--line); box-shadow: var(--shadow-card); border-radius: var(--radius-lg); padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
 .card.tight { gap: var(--sp-2); }
 .card.flush { padding: 0; overflow: hidden; }
-.card.bar-red { border-left: 4px solid var(--st-issue-fg); }
-.card.bar-orange { border-left: 4px solid #EA580C; }
-.card.bar-purple { border-left: 4px solid #7C3AED; }
-.card.bar-blue { border-left: 4px solid #0284C7; }
-.card.bar-green { border-left: 4px solid var(--brand); }
-.card.bar-amber { border-left: 4px solid var(--c-pickup); }
+/* 带色竖条：画在卡片里面（不用左边框），大圆角下两头不发弯 */
+.card.bar-red { --bar: var(--st-issue-fg); } .card.bar-orange { --bar: #EA580C; } .card.bar-purple { --bar: #7C3AED; }
+.card.bar-blue { --bar: #0284C7; } .card.bar-green { --bar: var(--brand); } .card.bar-amber { --bar: var(--c-pickup); }
+.card.bar-red, .card.bar-orange, .card.bar-purple, .card.bar-blue, .card.bar-green, .card.bar-amber { position: relative; padding-left: calc(var(--sp-4) + 8px); }
+.card.bar-red::before, .card.bar-orange::before, .card.bar-purple::before, .card.bar-blue::before, .card.bar-green::before, .card.bar-amber::before {
+  content: ""; position: absolute; left: 8px; top: 14px; bottom: 14px; width: 4px; border-radius: 2px; background: var(--bar); }
 .card.soft { background: var(--brand-soft); border-color: var(--brand-line); }
 .card-head { display: flex; align-items: flex-start; gap: var(--sp-3); flex-wrap: wrap; }
 .card-head .title { font-size: var(--text-lg); font-weight: 700; line-height: var(--lh-tight); }
@@ -364,7 +364,7 @@ details.timeline > summary::-webkit-details-marker { display: none; }
 .navbar { background: var(--bg-surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
 .navbar-inner { max-width: var(--page-max); margin: 0 auto; display: flex; align-items: center; gap: var(--sp-6); padding: 0 var(--sp-4); min-height: 60px; }
 .brand-name { font-weight: 800; font-size: 17px; display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--ink-1); text-decoration: none; }
-.brand-dot { width: 12px; height: 12px; border-radius: 3px; background: var(--brand); }
+.brand-logo { flex-shrink: 0; display: block; }
 .nav-links { display: flex; gap: 4px; align-self: stretch; }
 .nav-link { display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--ink-2); text-decoration: none; font-weight: 600; border-bottom: 3px solid transparent; white-space: nowrap; }
 .nav-link:hover { color: var(--ink-1); }
@@ -471,3 +471,40 @@ body { text-wrap: pretty; }
   .topbar, .navbar { background: rgba(255, 255, 255, .86); -webkit-backdrop-filter: saturate(160%) blur(12px); backdrop-filter: saturate(160%) blur(12px); }
   .sticky-bar { background: rgba(255, 255, 255, .9); -webkit-backdrop-filter: saturate(160%) blur(12px); backdrop-filter: saturate(160%) blur(12px); }
 }
+
+/* ---------- 图标（js/icons.js，Lucide）和捐赠人首屏插图 ---------- */
+.ico { flex-shrink: 0; display: inline-block; vertical-align: -0.15em; }
+.ico-title { display: flex; align-items: center; gap: 6px; }
+.ico-title .ico { color: var(--brand); }
+.ship-badge { gap: 4px; }
+.need-top .state { display: inline-flex; align-items: center; gap: 4px; align-self: center; }
+.empty-ico { width: 52px; height: 52px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: inline-flex; align-items: center; justify-content: center; }
+.note.done-note { display: flex; align-items: center; gap: 8px; }
+.note.done-note.big { font-size: 22px; font-weight: 700; justify-content: center; padding: 20px; }
+.hero-hi .place { display: flex; align-items: center; gap: 8px; }
+.big-entry .entry-ico { color: var(--brand); }
+.big-entry.primary .entry-ico { color: #fff; }
+.big-entry.quiet .entry-ico { color: var(--ink-2); }
+.todo-card .lbl-t { display: inline-flex; align-items: center; gap: 6px; }
+.todo-card.red .lbl .ico { color: var(--st-issue-fg); } .todo-card.orange .lbl .ico { color: #EA580C; }
+.todo-card.purple .lbl .ico { color: #7C3AED; } .todo-card.blue .lbl .ico { color: #0284C7; }
+.todo-card.zero .lbl .ico { color: var(--ink-3); }
+/* 首屏插图：贴右下角，只是装饰；受益长辈那几行右边让出位置，不压字 */
+.batch-hero { position: relative; overflow: hidden; min-height: 156px; }
+.batch-hero > :not(.hero-art):not(.fx-heart) { position: relative; z-index: 1; }
+.batch-hero .hero-art { position: absolute; right: 0; bottom: 0; width: 176px; height: auto; pointer-events: none; z-index: 0; }
+.batch-hero .meta { padding-right: 150px; }
+
+/* =====================================================================
+   特效（配合 js/fx.js，改自组员的特效层）：fx.js 开着时 <html> 有 .fx-on，关着时有 .no-fx。
+   只有：进度条 / 分段条出现时生长一次、首屏一轮小爱心、中心待办卡鼠标聚光。彩带和数字滚动在 fx.js 里。
+   ===================================================================== */
+.no-fx *, .no-fx *::before, .no-fx *::after { animation: none !important; transition: none !important; }
+@keyframes fxGrow { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.fx-on body:not(.mode-volunteer) .meter i, .fx-on .stack-bar i { animation: fxGrow .65s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes fxRise { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 15% { opacity: .9; } 100% { transform: translate(10px, -86px) scale(1.05); opacity: 0; } }
+.batch-hero > .fx-heart { position: absolute; bottom: 56px; z-index: 0; pointer-events: none; color: #F59E0B; opacity: 0; animation: fxRise ease-out 1 both; }
+.batch-hero > .fx-heart:nth-of-type(3n) { color: #EA580C; }
+.batch-hero > .fx-heart:nth-of-type(3n+1) { color: #5BB98C; }
+.batch-hero > .fx-heart svg { display: block; }
+.fx-on .todo-card { background-image: radial-gradient(220px circle at var(--mx, -400px) var(--my, -400px), rgba(23, 96, 66, .08), transparent 65%); }

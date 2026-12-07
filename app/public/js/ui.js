@@ -1,4 +1,6 @@
 // 页面通用小工具：拼元素、提示条、底部弹层（代替浏览器自带的 confirm / prompt）、照片压缩、手指涂黑、可原位改的识别卡片。
+import { logo } from './icons.js';
+
 export function h(tag, attrs = {}, ...kids) {
   const [name, ...cls] = tag.split('.');
   const el = document.createElement(name || 'div');
@@ -66,6 +68,7 @@ export const confirmSheet = (title, text, okText, kind) => sheet({ title, text, 
 export function topbar({ title, sub, back, right }) {
   return h('header.topbar', {}, h('div.topbar-inner', {},
     back ? (typeof back === 'string' ? h('a.back-btn', { href: back }, '返回') : h('button.back-btn', { type: 'button', onclick: back }, '返回')) : null,
+    logo(26),
     h('div.topbar-title', {}, h('h1', {}, title), sub ? h('div.topbar-sub', {}, sub) : null),
     right || null));
 }

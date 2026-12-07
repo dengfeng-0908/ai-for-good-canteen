@@ -1,5 +1,6 @@
 // 捐赠人：批次链接 = 公开进度页 + 登记入口。不登录，可匿名。
 import { donor as api } from './api.js';
+import { icon, heroArt } from './icons.js';
 import { h, $, mount, toast, clearToast, guard, demoBar, maskEditor, cardEditor, statusTag, statusName, topbar, stickyBar, stepsBar, field, pickFile, copy } from './ui.js';
 
 // 食堂已收到：同单位的加总；单位不同的（比如需求按枚、收到 1 盒）原样列出
@@ -50,8 +51,8 @@ function shipTo(r) {
   if (!r) return null;
   const line = [r.name, r.phone, r.address].filter(Boolean).join(' ');
   return h('section.card.ship-card', {},
-    h('div.card-head', {}, h('span.ship-badge', {}, '寄到这里'),
-      r.phone ? h('span.right', {}, h('a.btn.secondary.sm', { href: `tel:${r.phone.replace(/[^\d+]/g, '')}` }, '打电话 ', h('span.mono', {}, r.phone))) : null),
+    h('div.card-head', {}, h('span.ship-badge', {}, icon('map-pin', 16), '寄到这里'),
+      r.phone ? h('span.right', {}, h('a.btn.secondary.sm', { href: `tel:${r.phone.replace(/[^\d+]/g, '')}` }, icon('phone', 16), '打电话 ', h('span.mono', {}, r.phone))) : null),
     h('div.ship-addr', {}, r.address),
     r.name ? h('div.meta', {}, h('span', {}, '收件人 ', h('b', {}, r.name))) : null,
     h('button.btn.outline.block', { type: 'button', onclick: e => copy(line, e.currentTarget, '已复制，粘到购物软件的收货地址里') }, '复制收件信息'),
@@ -80,18 +81,18 @@ async function home() {
       }, e.currentTarget) }, '找回')), found));
 
   show(page(
-    h('section.card.batch-hero', {},
+    h('section.card.batch-hero', {}, heroArt(),
       h('div.card-head', {}, h('div', {}, h('h1', {}, b.canteen), h('div.muted', {}, `第 ${b.round} 批 · ${b.code}`)),
         h('span.right', {}, h('span.tag', { class: b.pledgeStatus === '进行中' ? 'pickup' : 'ok' }, b.pledgeStatus === '进行中' ? '正在筹集' : b.pledgeStatus))),
       h('div.meta', {}, b.beneficiaries ? h('span', {}, '受益长辈 ', h('b', {}, b.beneficiaries), ' 位') : null,
         b.arriveWindow ? h('span', {}, '建议寄达 ', h('b', {}, b.arriveWindow)) : null, b.deadline ? h('span', {}, '截止 ', h('b', {}, b.deadline)) : null)),
     shipTo(b.recipient),
     h('section.card', {},
-      h('div', {}, h('h2', {}, '还差多少'), h('p.small.muted', { style: 'margin-top:4px' }, '按认捐算；「食堂已收到」是清点、核对过的数')),
+      h('div', {}, h('h2.ico-title', {}, icon('heart-handshake', 22), '还差多少'), h('p.small.muted', { style: 'margin-top:4px' }, '按认捐算；「食堂已收到」是清点、核对过的数')),
       h('div', {}, b.demand.map(d => {
         const full = d.pledged >= d.qty; const pct = q => `${Math.min(100, d.qty ? q / d.qty * 100 : 0)}%`;
         return h('div.need-line', {},
-          h('div.need-top', {}, h('span.name', {}, d.name), h('span.state', { class: full ? 'full' : 'short' }, full ? '已经够了' : `还差 ${d.qty - d.pledged} ${d.unit}`)),
+          h('div.need-top', {}, h('span.name', {}, d.name), h('span.state', { class: full ? 'full' : 'short' }, full ? [icon('circle-check', 16), '已经够了'] : `还差 ${d.qty - d.pledged} ${d.unit}`)),
           h('div.meter', { role: 'img', 'aria-label': `已认捐 ${d.pledged} / 需要 ${d.qty} ${d.unit}` }, h('i', { style: `width:${pct(d.pledged)}` })),
           h('div.need-nums', {}, h('span', {}, '已认捐 ', h('b', {}, `${d.pledged} / ${d.qty}`), ` ${d.unit}`), h('span', {}, '食堂已收到 ', h('b', {}, recvText(d))),
             d.otherUnits.length ? h('span.other', {}, '另有 ', d.otherUnits.map(o => `${o.qty ?? '?'} ${o.unit || ''}`).join('、'), `（待折算成${d.unit}）`) : null),
@@ -103,7 +104,7 @@ async function home() {
     mine.length ? [h('div.section-head', {}, h('h2', {}, `我登记的包裹（${mine.length}）`)), h('div.list', {}, mine.map(p => pkgItem(p, true)))] : null,
     recover,
     h('div.section-head', {}, h('h2', {}, `这一批的包裹（${others.length}）`), h('span.sub', {}, '点一行看走到哪一步')),
-    others.length ? h('div.list', {}, others.map(p => pkgItem(p))) : h('div.empty', {}, h('span.t', {}, '还没有包裹'), '寄出以后点上面的按钮登记一下，这里就能看到。'),
+    others.length ? h('div.list', {}, others.map(p => pkgItem(p))) : h('div.empty', {}, h('span.empty-ico', {}, icon('package-open', 28)), h('span.t', {}, '还没有包裹'), '寄出以后点上面的按钮登记一下，这里就能看到。'),
     b.unclaimed.length ? [h('div.section-head', {}, h('h2', {}, `无主包裹（${b.unclaimed.length}）`), h('span.sub', {}, '还没找到寄件人，看到像您寄的，可联系群主认领')),
       h('div.list', {}, b.unclaimed.map(p => pkgItem(p)))] : null,
     h('p.foot-note', {}, '示意 demo · 数据全部是编的示意样例')));
@@ -180,7 +181,7 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
     const r = await api.register(slug, { photoIds, note: noteText, card: v, rawCard: fromModel ? card : null, ...profile, donorToken: store.tokens()[0] });
     store.addToken(r.donorToken); store.saveProfile(profile);
     show(topbar({ title: '登记好了' }),
-      page(h('div.note.ok', {}, `✓ 登记了 ${r.packages.length} 个包裹。到站、取件、清点、核对，进度页都会更新。`),
+      page(h('div.note.ok.done-note', { 'data-celebrate': '' }, icon('circle-check', 22), h('span', {}, `登记了 ${r.packages.length} 个包裹。到站、取件、清点、核对，进度页都会更新。`)),
         r.warnings.map(w => h('div.note.warn', {}, w)),
         h('div.list', {}, r.packages.map(p => pkgItem(p, true))),
         h('a.btn.block', { href: location.pathname }, '回到进度页')));

@@ -1,6 +1,7 @@
 // 志愿者：专属链接，不用密码。大字，一页做完一件事；主操作吸底。
 // 先数后对：清点页拿不到登记的数量，填完提交时系统再比；对不上才展开原因。
 import { volunteer as api, photoUrl } from './api.js';
+import { icon, logo } from './icons.js';
 import { h, $, mount, toast, clearToast, guard, demoBar, compress, maskEditor, cardEditor, sheet, topbar, stickyBar, stepsBar, field, pickFile, pkgName } from './ui.js';
 
 const app = $('#app');
@@ -27,15 +28,15 @@ async function home() {
   const late = pu.groups.flatMap(g => g.items).filter(p => (p.days ?? 0) >= 3).length;
   const pickFirst = me.toPick > 0;
   show(page(
-    h('div.hero-hi', {}, h('div.place', {}, me.canteen), h('h1', {}, `${me.name}，您好`)),
-    h('button.big-entry', { type: 'button', class: pickFirst ? 'primary' : 'quiet', onclick: () => guard(pickups) },
+    h('div.hero-hi', {}, h('div.place', {}, logo(26), me.canteen), h('h1', {}, `${me.name}，您好`)),
+    h('button.big-entry', { type: 'button', class: pickFirst ? 'primary' : 'quiet', onclick: () => guard(pickups) }, icon('package', 28, 'entry-ico'),
       h('span.txt', {}, h('span.t', {}, '去驿站取件'),
         h('span.s', { class: late ? 'alert' : '' }, late ? `有 ${late} 件到了 3 天以上，请先取` : me.toPick ? '到驿站报取件码，取一件点一下' : '现在没有要取的件')),
       h('span.n', {}, me.toPick)),
-    h('button.big-entry', { type: 'button', class: !pickFirst && me.toCount ? 'primary' : me.toCount ? 'strong' : 'quiet', onclick: () => guard(trip) },
+    h('button.big-entry', { type: 'button', class: !pickFirst && me.toCount ? 'primary' : me.toCount ? 'strong' : 'quiet', onclick: () => guard(trip) }, icon('clipboard-check', 28, 'entry-ico'),
       h('span.txt', {}, h('span.t', {}, '在食堂清点'), h('span.s', {}, me.toCount ? '这趟带回来的，和食堂一起拆' : '取到的件会出现在这里')),
       h('span.n', {}, me.toCount)),
-    h('button.big-entry.minor', { type: 'button', onclick: () => guard(sms) },
+    h('button.big-entry.minor', { type: 'button', onclick: () => guard(sms) }, icon('message-square-text', 28, 'entry-ico'),
       h('span.txt', {}, h('span.t', {}, '传取件短信'), h('span.s', {}, '截屏传上来，自动记下取件码')))));
 }
 
@@ -54,7 +55,7 @@ async function pickups() {
     return sec;
   });
   show(topbar({ title: '去驿站取件', sub: total ? `${total} 件，按取件点排好了` : null, back: goHome }),
-    page(total ? sections : h('div.empty', {}, h('span.t', {}, '今天没有要取的件'), '收到新的取件短信，回首页点「传取件短信」记下来。'),
+    page(total ? sections : h('div.empty', {}, h('span.empty-ico', {}, icon('soup', 30)), h('span.t', {}, '今天没有要取的件'), '收到新的取件短信，回首页点「传取件短信」记下来。'),
       h('button.btn.outline.block', { type: 'button', onclick: () => guard(extra) }, '＋ 补录单上没有的件')));
 }
 function pickCard(p, sec) {
@@ -172,7 +173,7 @@ async function trip() {
             h('button.btn.secondary.sm', { type: 'button', onclick: () => guard(() => count(p, r.reasons)) }, '修改'))
             : h('button.btn.block', { type: 'button', onclick: () => guard(() => count(p, r.reasons)) }, '清点这件'));
       })]
-      : h('div.empty', {}, h('span.t', {}, '还没有取到的包裹'), '在驿站点了「取到了」的件，会出现在这里。', h('button.btn.secondary', { type: 'button', onclick: () => guard(pickups) }, '去驿站取件'))),
+      : h('div.empty', {}, h('span.empty-ico', {}, icon('package-open', 30)), h('span.t', {}, '还没有取到的包裹'), '在驿站点了「取到了」的件，会出现在这里。', h('button.btn.secondary', { type: 'button', onclick: () => guard(pickups) }, '去驿站取件'))),
     done.length ? stickyBar(h('button.btn', { type: 'button', onclick: () => handoff(done) },
       done.length === all.length ? `都清点完了，请食堂确认（${done.length} 件）` : `先请食堂确认清完的 ${done.length} 件`)) : null);
 }
@@ -310,7 +311,7 @@ function handoff(pk) {
       if (!name.value.trim()) { name.focus(); name.classList.add('flash'); return toast('请写一下称呼', true); }
       await api.confirmTrip(name.value.trim(), dissent);
       show(topbar({ title: '食堂已确认收到' }),
-        page(h('div.note.ok', { style: 'font-size:22px;font-weight:700;text-align:center;padding:20px' }, '✓ 食堂已确认收到'),
+        page(h('div.note.ok.done-note.big', { 'data-celebrate': '' }, icon('circle-check', 30), h('span', {}, '食堂已确认收到')),
           h('p.lead', {}, '谢谢！中心核对后，捐赠人那边就能看到。'),
           h('button.btn.block.lg', { type: 'button', onclick: goHome }, '回首页')));
     }, e.currentTarget) }, '食堂确认收到')));

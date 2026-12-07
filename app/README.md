@@ -23,6 +23,9 @@
 | `public/center.html` + `js/center.js` | 中心工作台：总览（待办卡片、各食堂累计）、发布新批次（含寄到哪）、批次（收件信息、出累计公示、物资进度与导入、全部包裹、认捐明细、本批待发消息）、待处理清单、核对、待发消息、志愿者链接；清单和全部包裹能下载表格。电脑上铺开，手机上宽表变卡片 |
 | `public/js/api.js` | 前端唯一的数据模块 |
 | `public/js/ui.js` | 页面小工具：底部弹层（代替浏览器自带的 confirm / prompt）、带撤销的提示条、照片压缩、手指涂抹遮挡、可原位改的识别卡片（读准的收成摘要，没读准的标橙展开） |
+| `public/js/icons.js` | 内联图标、顶栏标志（饭碗 + 爱心）、捐赠人首屏插图；不联网加载，都是装饰（`aria-hidden`） |
+| `public/js/fx.js` | 特效层（改自组员的特效层）：完成时一次暖色彩带、中心待办数滚动、进度条生长一次、首屏一轮小爱心、中心电脑端待办卡聚光。系统设了减少动态效果、无头浏览器（`navigator.webdriver`）、网址带 `?nofx=1` 时整层关掉；录演示用 `?fx=force` 绕过无头判断 |
+| `public/icons/` | 第三方图标的许可证全文 |
 | `public/demo/` | 演示用的示意在线表（照 s13）和群聊文字（照 s14） |
 | `smoke.js` | 冒烟测试 |
 | `vision-eval.js` | 看图评测：拿 `samples/` 的示意图对照 `truth.json` 逐字段比对（会真的扣积分） |
@@ -101,6 +104,12 @@ node --disable-warning=ExperimentalWarning vision-eval.js s05 s08               
 - 每小时的计次和登录锁在内存里，重启服务就清零；每天的识别次数记在数据库里，重启不清零。
 - 估算：全站每天上限 200 次 × 每次约 0.05 积分 ≈ 每天最多 10 积分。
 
+## 图标和插图出处
+
+- 图标：[Lucide](https://lucide.dev) v1.88.0（npm 包 `lucide-static` 里的 SVG 原样拷入），ISC 许可证（其中由 Feather 派生的图标另附 MIT），全文见 `public/icons/LICENSE-lucide.txt`。用到的：`map-pin`、`phone`、`heart-handshake`、`circle-check`、`heart`、`package`、`clipboard-check`、`message-square-text`、`alarm-clock`、`triangle-alert`、`package-search`、`file-check-2`、`soup`、`package-open`。
+- 首屏插图里的两位长辈：Google [Material Symbols](https://github.com/google/material-design-icons) 的 `elderly`、`elderly_woman`（Rounded、实心，取自官方仓库 `symbols/web/`），Apache-2.0，全文见 `public/icons/LICENSE-material-symbols.txt`；只改了填充色。
+- 顶栏标志和首屏插图的其余部分：Gemini 按本项目配色画的（12-07），本项目自有。
+
 ## 冒烟测试
 
 ```bash
@@ -112,7 +121,7 @@ cd app && npm run smoke
 - 公开页、回执、找回、草稿里没有取件码、完整运单号、手机号、尾号；实收提交前是空的；状态不能往回走；操作记录不能改、不能删；手机号和尾号加密存；面单照片不公开。
 - 识别出错、超时都提示「识别没成功，请手动填写」，流程照样走。
 - 先数后对：志愿者的「待取件」「这趟带来的」接口在提交实收前不含登记数、认捐数（只给品名、单位、规格）；对不上时只告诉页面是第几项要选原因，不带登记的数。
-- 页面脚本能按 ES module 解析；页面里没有浏览器自带的 confirm / prompt / alert。
+- 页面脚本能按 ES module 解析；页面里没有浏览器自带的 confirm / prompt / alert；三个页面都引入了 `fx.js`，`fx.js`、`icons.js` 里没有 `http://`、`https://`（不联网）。
 - 中心改包裹字段（改前改后进操作记录、重复运单号拦住、已取不能改取件码、清点过不能改登记物品）；没清点的「待认领」包裹认领到认捐；清除「有问题」要写原因。
 - 收件信息：第一批默认用志愿者的称呼、电话和食堂地址，下一批带上上一批的；公开接口只多收件三项；中心改了，没发的筹物通知跟着改。
 - 到货清单（一趟清点的包裹都核对过才出，用实收数）、累计公示（只算核对过的；再点更新没发的那条）。

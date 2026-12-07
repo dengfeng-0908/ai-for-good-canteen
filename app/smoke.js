@@ -211,6 +211,10 @@ async function main() {
     check('页面脚本都能按 ES module 解析（没有语法错）', !bad.length, bad.join(','));
     const native = Object.keys(js).filter(f => /\b(confirm|prompt|alert)\(/.test(js[f]));
     check('页面里没有浏览器自带的 confirm / prompt / alert 弹窗', !native.length, native.join(','));
+    const noFx = ['donor', 'volunteer', 'center'].filter(f => !fs.readFileSync(path.join(__dirname, `public/${f}.html`), 'utf8').includes('src="/static/js/fx.js"'));
+    check('三个页面都引入了特效层 fx.js', !noFx.length, noFx.join(','));
+    const online = ['fx.js', 'icons.js'].filter(f => /https?:\/\//.test(js[f] || 'http://缺文件'));
+    check('fx.js、icons.js 里没有 http:// 或 https://（不联网加载）', !online.length, online.join(','));
     await post(`/api/vol/pkg/${pA.id}/count-start`, {}, { token: volToken });
     const label = (await post('/api/vol/photo', { kind: 'label', image: JPEG, packageId: pA.id }, { token: volToken })).json.photoId;
     const goods = (await post('/api/vol/photo', { kind: 'goods', image: JPEG, packageId: pA.id }, { token: volToken })).json.photoId;

@@ -1,6 +1,7 @@
 // 中心：密码登录。总览（待办优先）、待处理清单、核对、批次、待发消息、志愿者链接、发布新批次。
 // 电脑上铺开；手机上宽表变卡片，不横向截断。
 import { center as api } from './api.js';
+import { icon, logo } from './icons.js';
 import { h, $, mount, toast, clearToast, guard, demoBar, copy, statusTag, flagTags, confirmSheet, sheet, field, qtyText, itemText, pkgName } from './ui.js';
 
 // 食堂已收到：同单位的加总；单位不同的（比如需求按枚、收到 1 盒）原样列出
@@ -16,7 +17,7 @@ function navbar(cur) {
   const b = (ME && ME.badges) || {};
   const link = (href, text, badge, soft) => h('a.nav-link', { href, class: cur === href ? 'on' : '' }, text, badge ? h('span.nav-badge', { class: soft ? 'soft' : '' }, badge) : null);
   return h('nav.navbar', {}, h('div.navbar-inner', {},
-    h('a.brand-name', { href: '#/' }, h('span.brand-dot'), '长辈食堂', h('span.brand-sub', {}, ' · 中心工作台')),
+    h('a.brand-name', { href: '#/' }, logo(28), '长辈食堂', h('span.brand-sub', {}, ' · 中心工作台')),
     h('div.nav-links', {}, link('#/', '总览'), link('#/lists', '待处理', b.todo), link('#/drafts', '待发消息', b.drafts, true), link('#/people', '志愿者')),
     h('div.nav-actions', {},
       h('a.btn.sm', { href: '#/new' }, '＋ 发布新批次'),
@@ -29,7 +30,7 @@ const show = (cur, ...kids) => {
 const head = (title, sub, right) => h('div.section-head', {}, h('h1', {}, title), sub ? h('span.sub', {}, sub) : null, right ? h('span.right', {}, right) : null);
 const backBtn = fallback => h('button.back-btn', { type: 'button', onclick: () => (history.length > 1 ? history.back() : (location.hash = fallback)) }, '返回');
 const td = (label, ...kids) => h('td', { 'data-label': label }, kids);
-const empty = (t, sub, btn) => h('div.empty', {}, h('span.t', {}, t), sub || null, btn || null);
+const empty = (t, sub, btn, ico = 'soup') => h('div.empty', {}, h('span.empty-ico', {}, icon(ico, 28)), h('span.t', {}, t), sub || null, btn || null);
 const cnt = (n, hot) => h('span.cnt', { class: hot && n ? 'hot' : '' }, n);
 const pkgTitle = p => `${p.courier || '快递'} ${p.waybill || '（无运单号）'}`;
 
@@ -38,7 +39,7 @@ async function login() {
   const go = e => guard(async () => { await api.login(pw.value); await route(); }, e && e.currentTarget);
   pw.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   mount(app, h('main.page', {}, h('section.card.login-card', {},
-    h('div.brand-name', {}, h('span.brand-dot'), '长辈食堂 · 中心工作台'),
+    h('div.brand-name', {}, logo(28), '长辈食堂 · 中心工作台'),
     field('中心密码', pw), h('button.btn.block', { type: 'button', onclick: go }, '登录'),
     h('p.small.faint', {}, '示意 demo · 数据全部是编的示意样例'))));
   pw.focus();
@@ -51,17 +52,17 @@ async function overview() {
   const verifyBatch = o.batches.find(b => b.counted > b.verified);
   const nMis = L.mismatch.filter(p => p.flags.includes('数量对不上')).length, nProb = L.mismatch.filter(p => p.flags.includes('有问题')).length;
   const oldest = L.noPickup[0];
-  const todo = (color, lbl, n, desc, cta, href, flag) => h('a.todo-card', { href, class: n ? color : 'zero' },
-    h('div.lbl', {}, h('span', {}, lbl), n && flag ? h('span.flag', {}, flag) : null),
+  const todo = (color, ico, lbl, n, desc, cta, href, flag) => h('a.todo-card', { href, class: n ? color : 'zero' },
+    h('div.lbl', {}, h('span.lbl-t', {}, icon(ico, 18), lbl), n && flag ? h('span.flag', {}, flag) : null),
     h('div.n', {}, n), h('div.d', {}, n ? desc : '暂时没有'), h('div.cta', {}, n ? cta : '　'));
   const canteens = new Set(o.batches.map(b => b.canteen)).size;
   show('#/',
     head('现在要处理', '按紧急程度排，点卡片直接去处理'),
     h('section.todo-grid', {},
-      todo('red', '到站满 3 天没人取', L.noPickup.length, oldest ? `${oldest.pickup_place || '取件点'}最早一件已放 ${oldest.days} 天` : '', '去催志愿者取件 ›', '#/lists/nopickup', '最急'),
-      todo('orange', '对不上 / 有问题', L.mismatch.length, [nMis ? `${nMis} 件数量对不上` : null, nProb ? `${nProb} 件驿站没找到或有问题` : null].filter(Boolean).join('，'), '看差异和照片 ›', '#/lists/mismatch'),
-      todo('purple', '无主包裹待认领', L.unclaimed.length, '取件短信或驿站补录来的，还没对上登记', '核对是谁寄的 ›', '#/lists/unclaimed'),
-      todo('blue', '已清点待核对', toVerify, '食堂已确认收到，核对后出回执', '去核对并公开 ›', verifyBatch ? `#/batch/${verifyBatch.id}/packages/verify` : '#/')),
+      todo('red', 'alarm-clock', '到站满 3 天没人取', L.noPickup.length, oldest ? `${oldest.pickup_place || '取件点'}最早一件已放 ${oldest.days} 天` : '', '去催志愿者取件 ›', '#/lists/nopickup', '最急'),
+      todo('orange', 'triangle-alert', '对不上 / 有问题', L.mismatch.length, [nMis ? `${nMis} 件数量对不上` : null, nProb ? `${nProb} 件驿站没找到或有问题` : null].filter(Boolean).join('，'), '看差异和照片 ›', '#/lists/mismatch'),
+      todo('purple', 'package-search', '无主包裹待认领', L.unclaimed.length, '取件短信或驿站补录来的，还没对上登记', '核对是谁寄的 ›', '#/lists/unclaimed'),
+      todo('blue', 'file-check-2', '已清点待核对', toVerify, '食堂已确认收到，核对后出回执', '去核对并公开 ›', verifyBatch ? `#/batch/${verifyBatch.id}/packages/verify` : '#/')),
     head(`进行中的筹物批次（${o.batches.length}）`, o.batches.length ? `共 ${canteens} 家食堂` : null),
     o.unassignedPackages ? h('div.note.warn', {}, `还有 ${o.unassignedPackages} 个包裹没定是哪一批，核对时会让您选。`) : null,
     o.batches.length ? h('section.card.flush', {}, h('table.table.cards', {},
@@ -297,7 +298,7 @@ function pkgTab(id, list, filter) {
         td('状态', h('div', {}, statusTag(p.status), p.days != null ? h('div.sub', { class: p.days >= 3 ? 't-red' : '' }, `到了 ${p.days} 天`) : null)),
         td('标记', h('div.tags', {}, flagTags(p.flags), p.batch_candidate ? h('span.tag.pickup', {}, '待确认批次') : null)),
         td('来源', h('span.sub', {}, p.source)),
-        h('td.r.act', {}, h('a.btn.sm', { href: `#/pkg/${p.id}`, class: p.status === '已清点' ? '' : 'secondary' }, p.status === '已清点' ? '去核对' : '查看'))))))) : empty('这一类没有包裹'));
+        h('td.r.act', {}, h('a.btn.sm', { href: `#/pkg/${p.id}`, class: p.status === '已清点' ? '' : 'secondary' }, p.status === '已清点' ? '去核对' : '查看'))))))) : empty('这一类没有包裹', null, null, 'package-open'));
 }
 function pledgeTab(d) {
   const b = d.batch;
