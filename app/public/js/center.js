@@ -143,7 +143,7 @@ async function newBatch() {
       h('div.grid-3', {}, field('选择食堂', sel), field('筹集日期', date), field('受益长辈人数', ben)), info,
       h('hr.divider'),
       h('div.row', {}, h('h2', {}, '寄到哪'), h('span.small.muted', {}, '会公开在捐赠人页面上，也写进筹物通知。默认带上这家食堂上一批的。')),
-      h('div.grid-3', {}, field('收件人', rName), field('收件电话', rPhone), field('收件地址', rAddr)),
+      h('div.grid-2', {}, field('收件人', rName), field('收件电话', rPhone)), field('收件地址', rAddr),
       h('hr.divider'),
       h('div.row', {}, h('h2', {}, '需要的物资'), h('button.btn.ghost.sm', { type: 'button', style: 'margin-left:auto', onclick: () => { mount(rows); addRow('油', 5, '桶'); addRow('米', 200, '斤'); addRow('鸡蛋', 300, '枚'); ben.value = '36'; date.value = `${d.getFullYear()}-12-01`; syncInfo(); } }, '演示用：填入示例需求')),
       rows, h('div', {}, h('button.btn.secondary.sm', { type: 'button', onclick: () => addRow() }, '＋ 加一行')),

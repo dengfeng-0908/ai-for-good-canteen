@@ -1,4 +1,6 @@
 // 造演示数据：往一个「空的」实例里经接口造出一批「柳溪1201」，各种情况都有，供演示和截图用。
+// 另加两家示意食堂：青山（正缺柳溪已经筹满的鸡蛋，演示「去看看别家」）、云岭（一批已经核对完的历史，演示各食堂累计和到货清单）。
+// 食堂经中心的「加一家食堂」接口加，和别的数据一样只走接口，不直接写库（种子也可能对着别的机器上的实例跑）。
 // 数据只用 samples/ 里的示意图和文字（包裹信息照 samples/truth.json 手抄，脚本不读它）。
 //
 // 用法（先另起一个临时实例：另开端口、临时数据目录）：
@@ -48,8 +50,9 @@ async function call(method, url, body, { who = 'center', token } = {}) {
 }
 const C = { get: u => call('GET', u), post: (u, b) => call('POST', u, b) };
 const P = { get: u => call('GET', u, null, { who: 'donor' }), post: (u, b) => call('POST', u, b, { who: 'donor' }) };
+const VV = t => ({ get: u => call('GET', u, null, { who: 'vol', token: t }), post: (u, b) => call('POST', u, b, { who: 'vol', token: t }) });
 let VT = '';
-const V = { get: u => call('GET', u, null, { who: 'vol', token: VT }), post: (u, b) => call('POST', u, b, { who: 'vol', token: VT }) };
+const V = { get: u => VV(VT).get(u), post: (u, b) => VV(VT).post(u, b) };
 
 // ---------- 照 samples/ 示意图写的包裹 ----------
 // s05 订单列表：小鹿寄的两个包裹
@@ -106,7 +109,9 @@ async function main() {
   // 中心：志愿者链接、发布一批、导入接龙（表格 + 群里文字）
   const vol = await C.post('/api/center/volunteers', { canteenId: canteen.id, name: '王老师（示意）', phone: '13800000000' });
   VT = vol.link.split('/v/')[1];
+  // 收件信息：示意的服务点地址、全零号码
   const nb = await C.post('/api/center/batches', { canteenId: canteen.id, collectDate: '2026-12-01', beneficiaries: '36', arriveWindow: '12月3日—12月8日', deadline: '12月5日',
+    recv: { name: '王老师（示意）', phone: '13800000000', address: '某某县某某镇柳溪村便民服务站（示意）' },
     demand: [{ name: '油', qty: 5, unit: '桶' }, { name: '米', qty: 200, unit: '斤' }, { name: '鸡蛋', qty: 300, unit: '枚' }] });
   const slug = nb.link.split('/b/')[1];
   const sheet = fs.readFileSync(path.join(APP_PUBLIC, 'demo/s13_sheet.tsv'), 'utf8');
@@ -162,13 +167,47 @@ async function main() {
   await C.post(`/api/center/pkg/${pB.id}/verify`, { batchId: nb.id, registrationId: d.pkg.registration_id, pledgeId: pledge ? pledge.id : null, publicPhotoIds: [goodsB], keepMismatch: false, conclusion: '' });
   console.log('  中心核对 1 个包裹，出了回执草稿');
 
+  // 另两家示意食堂
+  const cs = await C.get('/api/center/canteens');
+  const ensureCanteen = async c => (cs.find(x => x.name === c.name) || await C.post('/api/center/canteens', c)).id;
+  // 青山：在筹，正缺鸡蛋（柳溪那批鸡蛋已经筹满）
+  const qs = await ensureCanteen({ name: '青山村长辈食堂', short: '青山', village: '青山村', address: '某某县某某镇青山村便民服务点（示意）' });
+  await C.post('/api/center/volunteers', { canteenId: qs, name: '李老师（示意）', phone: '13900000000' });
+  const qb = await C.post('/api/center/batches', { canteenId: qs, collectDate: '2026-12-05', beneficiaries: '40', arriveWindow: '12月8日—12月12日', deadline: '12月9日',
+    demand: [{ name: '鸡蛋', qty: 240, unit: '枚' }, { name: '米', qty: 150, unit: '斤' }] });
+  // 云岭：11 月的一批，两个包裹都清点、核对过了（自动出到货清单）
+  const yl = await ensureCanteen({ name: '云岭村长辈食堂', short: '云岭', village: '云岭村', address: '某某县某某镇云岭村便民服务点（示意）' });
+  const ylVol = await C.post('/api/center/volunteers', { canteenId: yl, name: '赵老师（示意）', phone: '13700000000' });
+  const YV = VV(ylVol.link.split('/v/')[1]);
+  const yb = await C.post('/api/center/batches', { canteenId: yl, collectDate: '2026-11-20', beneficiaries: '28', demand: [{ name: '油', qty: 4, unit: '桶' }, { name: '米', qty: 4, unit: '袋' }] });
+  const ys = yb.link.split('/b/')[1];
+  for (const d of (await C.get('/api/center/drafts')).filter(x => x.kind === '筹物通知' && !x.sent_at && x.code === yb.code)) await C.post(`/api/center/draft/${d.id}/sent`, {});
+  const shan = await register(ys, null, { packages: [
+    { courier: '中通快递', waybill: 'ZT0000000101', pickup_code: '11-2-0101', pickup_place: '云岭村便民驿站', arrival_text: '11月22日 10:30' },
+    { courier: '韵达快递', waybill: 'YD0000000102', pickup_code: '11-2-0102', pickup_place: '云岭村便民驿站', arrival_text: '11月22日 15:10' }],
+  items: [{ name: '菜籽油', qty: '2', unit: '桶', spec: '5L', pkg: 0 }, { name: '大米', qty: '2', unit: '袋', spec: '10kg', pkg: 1 }] }, { name: '山茶', anonymous: false, tail: '' });
+  const ylItems = [[{ name: '菜籽油', qty: 2, unit: '桶', spec: '5L' }], [{ name: '大米', qty: 2, unit: '袋', spec: '10kg' }]];
+  const ylGoods = [];
+  for (const [i, p] of shan.packages.entries()) {
+    await YV.post(`/api/vol/pkg/${p.id}/picked`, {});
+    const gd = await YV.post('/api/vol/photo', { kind: 'goods', image: jpeg('s10_arrival_list'), packageId: p.id });
+    await YV.post(`/api/vol/pkg/${p.id}/count`, { goodsPhotoIds: [gd.photoId], items: ylItems[i] });
+    ylGoods.push(gd.photoId);
+  }
+  await YV.post('/api/vol/trip/confirm', { confirmerName: '云岭厨房（示意）', dissent: {} });
+  for (const [i, p] of shan.packages.entries()) {
+    const d2 = await C.get(`/api/center/pkg/${p.id}`);
+    await C.post(`/api/center/pkg/${p.id}/verify`, { batchId: yb.id, registrationId: d2.pkg.registration_id, publicPhotoIds: [ylGoods[i]] });
+  }
+  console.log(`  另加两家示意食堂：${qb.code}（缺鸡蛋），${yb.code}（2 个包裹已核对，出了到货清单）`);
+
   const o = await C.get('/api/center/overview');
   console.log(`\n清单：没人取 ${o.lists.noPickup}，待认领 ${o.lists.unclaimed}，数量对不上 ${o.lists.mismatch}`);
   console.log(`中心：${BASE}/c/`);
   console.log(`志愿者：${vol.link}`);
   console.log(`捐赠人（批次页）：${nb.link}`);
   console.log(`捐赠人「我登记的包裹」：在批次页的 localStorage 里放 canteen.tokens.${slug} = ${JSON.stringify([xiaolu.donorToken])}；或用尾号 5678 找回`);
-  console.log(JSON.stringify({ volToken: VT, slug, batchId: nb.id, donorToken: xiaolu.donorToken, jiuyueToken: jiuyue.donorToken, anonToken: anon.donorToken, pkgA: pA.id, pkgB: pB.id }));
+  console.log(JSON.stringify({ volToken: VT, slug, batchId: nb.id, qsSlug: qb.link.split('/b/')[1], ylSlug: ys, ylBatchId: yb.id, donorToken: xiaolu.donorToken, jiuyueToken: jiuyue.donorToken, anonToken: anon.donorToken, pkgA: pA.id, pkgB: pB.id }));
 }
 
 main().catch(e => { console.error('✗ ' + e.message); process.exitCode = 1; }).finally(() => fs.rmSync(tmp, { recursive: true, force: true }));

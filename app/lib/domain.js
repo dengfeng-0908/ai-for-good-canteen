@@ -312,9 +312,9 @@ function summaryDraft(db, batch, baseUrl, now = new Date()) {
   const s = summarize(db, batch);
   const parts = s.lines.map(L => {
     let t = `${L.name}需要 ${L.qty} ${L.unit}，认捐 ${L.pledged} ${L.unit}`;
-    if (L.otherUnits.length) t += `（另有 ${L.otherUnits.map(fmtQtyNoName).join('、')} 没折算）`;
+    if (L.otherUnits.length) t += `，另认捐 ${L.otherUnits.map(fmtQtyNoName).join('、')}`;
     t += `，实收 ${L.arrived} ${L.unit}`;
-    if (L.arrivedOther.length) t += `（另收到 ${L.arrivedOther.map(fmtQtyNoName).join('、')}）`;
+    if (L.arrivedOther.length) t += `，另收到 ${L.arrivedOther.map(fmtQtyNoName).join('、')}`;
     const gap = L.pledged - L.arrived;
     if (L.otherUnits.length || L.arrivedOther.length) { if (gap > 0) t += '，差的还在查'; }
     else if (gap > 0) t += `，差的 ${gap} ${L.unit}还在查`;
