@@ -27,7 +27,7 @@
 1. 核心交付（可运行网页）：https://canteen-demo.duckdns.org/try （选个身份看看）
 2. 作品封面图：[docs/img/cover.jpg](docs/img/cover.jpg)（3200×1800）
 3. 界面截图 1–5 张（只给内部评审留档）：从 [docs/img/](docs/img/) 里挑，建议 03 捐赠人核对卡、06 志愿者取件清单、10 志愿者清点、15 中心核对、12 中心总览
-4. 产品文档：[使用说明](docs/usage.md)，网页版 https://canteen-demo.duckdns.org/docs/usage.html ；另有[取件志愿者和食堂的一页说明](docs/usage-volunteer.md)（可打印）
+4. 产品文档：[使用说明](docs/usage.md)，网页版 https://canteen-demo.duckdns.org/docs/usage.html ；另有[取件志愿者和食堂的一页说明](docs/usage-volunteer.md)（可打印）、[技术说明：哪些交给模型](docs/tech-note.md)
 5. 项目 Pitch 链接：[docs/pitch.md](docs/pitch.md)，网页版 https://canteen-demo.duckdns.org/docs/pitch.html
 6. 作品简介（500 字以内，见下）
 
@@ -43,7 +43,7 @@
 >
 > AI 只给候选：品类、数量由人确认，实收只由收货人填，认捐和包裹的关联只是推荐。公开页不露手机号、取件码和完整运单号，面单照片只给中心看。
 >
-> 在自编示意样例上实测：6 份样例 82 个字段两轮全对（样本小，不代表真实图片）；自动化测试 258 项、抽 10 笔对账和合规扫描 17 项全部通过。
+> 在 13 份自编示意样例上连跑两轮：面单关键字段和接龙全对，158 个字段对 151–152 个（样本小，不代表真实图片）；自动化测试 261 项、验收自查 19 项全部通过。
 
 机构验收目标：接龙关键字段识别准确率 ≥ 90%，面单关键字段 ≥ 95%，错的能原位改；单笔建档加清点提交 ≤ 3 分钟（实际收货人计时）。
 
