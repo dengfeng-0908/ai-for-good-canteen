@@ -751,9 +751,12 @@ on('GET', '/api/center/batch/:id', (req, { id }) => {
   const cn = db.get('SELECT * FROM canteens WHERE id = ?', b.canteen_id);
   const s = D.summarize(db, b);
   const convs = J(cn.conversions);
+  // 换算建议，点了才用：规格里写着需求的单位（「10斤装」）就照规格；否则用这家食堂上次填过的
   for (const L of s.lines) for (const o of L.otherUnits) {
-    const c = convs.find(c => c.from === o.unit && c.to === L.unit);
-    if (c) o.suggest = { n: c.n, result: o.qty * c.n, text: `按 1 ${c.from} = ${c.n} ${c.to}，是 ${o.qty * c.n} ${c.to}` };
+    if (o.qty == null || !o.unit) continue;
+    const m = (o.spec || '').match(/^(\d+(?:\.\d+)?)\s*(\S+?)装?$/);
+    const c = m && m[2] === L.unit ? { n: +m[1], why: `规格写的${o.spec}` } : convs.find(c => c.from === o.unit && c.to === L.unit);
+    if (c) o.suggest = { n: c.n, text: `${c.why || '上次填过'}，按 1 ${o.unit} = ${c.n} ${L.unit} 算（共 ${+(o.qty * c.n).toFixed(2)} ${L.unit}）` };
   }
   return {
     batch: { ...b, demand: J(b.demand), canteen: cn.name, link: `${BASE_URL}/b/${b.slug}` },
@@ -888,10 +891,40 @@ on('GET', '/api/center/pkg/:id', (req, { id }) => {
     editable: { fields: PKG_EDITABLE, pickupCode: ['在路上', '待取'].includes(p.status), items: !c },
     registrations: regs.map(r => ({ id: r.id, name: D.displayName(r), at: D.fmtTime(r.created_at) })),
     batches: db.all('SELECT id, code FROM batches WHERE canteen_id = ?', cn.id),
-    audit: db.all(`SELECT * FROM audit WHERE (entity = 'package' OR entity = 'count') AND entity_id = ? ORDER BY id`, p.id).map(x => ({ ...x, at: D.fmtTime(x.at) })),
+    audit: auditView(db.all(`SELECT * FROM audit WHERE (entity = 'package' OR entity = 'count') AND entity_id = ? ORDER BY id`, p.id)),
     receipt: D.receiptText(db, p, BASE_URL),
   };
 });
+// 包裹的操作记录给人看：字段换成中文，编号换成名字，物品清单和时间写成平常的样子（原始字段照旧带着）。
+// 到站时间推算出的日期、到站信息出自哪张图，是跟着到站时间文字一起记的，并进那一行，不单列
+const AUDIT_LABEL = {
+  status: '状态', courier: '快递公司', waybill: '运单号', pickup_code: '取件码', pickup_place: '取件点', arrival_text: '到站时间',
+  arrival_at: '到站时间（推算）', arrival_source: '到站时间出自', dest: '送至', piece: '件数', items: '登记的物品',
+  registration_id: '对应的登记', pledge_id: '对应的认捐', batch_id: '所属批次', problem_note: '「有问题」的说明', mismatch_note: '「对不上」的说明',
+};
+function auditValue(field, v) {
+  if (v == null || v === '') return '—';
+  if (field === 'items') { try { return J(v).map(D.fmtQty).join('、') || '（空）'; } catch { return v; } }
+  if (field === 'arrival_at') return D.fmtTime(v) || v;
+  if (field === 'registration_id') { const r = db.get('SELECT * FROM registrations WHERE id = ?', +v); return r ? `${D.displayName(r)}（${D.fmtTime(r.created_at)} 登记）` : v; }
+  if (field === 'pledge_id') { const x = db.get('SELECT donor_name, item, qty_raw FROM pledges WHERE id = ?', +v); return x ? `${x.donor_name || '？'} ${x.item || ''} ${x.qty_raw || ''}`.trim() : v; }
+  if (field === 'batch_id') { const b = db.get('SELECT code FROM batches WHERE id = ?', +v); return b ? b.code : v; }
+  return v;
+}
+function auditView(rows) {
+  const out = [];
+  for (const x of rows) {
+    const prev = out[out.length - 1];
+    const followsArrival = prev && prev.field === 'arrival_text' && prev.actor_name === x.actor_name;
+    if (x.field === 'arrival_at' && followsArrival) continue;
+    if (x.field === 'arrival_source' && followsArrival) { if (x.after) prev.afterText += `（${x.after}）`; continue; }
+    const label = x.entity === 'count' && x.field === 'items' ? '食堂实收' : (AUDIT_LABEL[x.field] || (x.field || '').replace(/^标记:(.+)$/, '「$1」标记'));
+    out.push({ ...x, at: D.fmtTime(x.at), who: x.actor_name && x.actor_name !== x.role ? `${x.role} ${x.actor_name}` : x.role,
+      label, beforeText: auditValue(x.field, x.before), afterText: auditValue(x.field, x.after) });
+  }
+  return out;
+}
+
 // 中心改已登记包裹的字段：每改一个字段记一条操作记录（改前、改后）。状态不在这里改
 const PKG_EDITABLE = { courier: 30, waybill: 40, pickup_code: 30, pickup_place: 60, arrival_text: 60, dest: 60, piece: 10 };
 on('POST', '/api/center/pkg/:id/edit', (req, { id }, body) => {
@@ -1084,6 +1117,16 @@ function serveFile(res, file) {
     send(res, 200, buf, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
   });
 }
+// 页面、脚本、样式：浏览器留一份，每次问一声改过没有，没改回 304、不再下载（晚上跨境带宽窄时差得多）
+function serveStatic(req, res, file) {
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return send(res, 404, '没有这个页面', { 'Content-Type': 'text/plain; charset=utf-8' });
+    const lm = st.mtime.toUTCString();
+    const head = { 'Cache-Control': 'no-cache', 'Last-Modified': lm };
+    if (req.headers['if-modified-since'] === lm) return send(res, 304, '', head);
+    fs.readFile(file, (e, buf) => e ? send(res, 404, '') : send(res, 200, buf, { ...head, 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }));
+  });
+}
 function page(urlPath) {
   if (urlPath === '/' || urlPath === '/c' || urlPath.startsWith('/c/')) return 'center.html';
   if (/^\/b\/[\w-]+$/.test(urlPath)) return 'donor.html';
@@ -1118,13 +1161,13 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/static/')) {
       const f = path.normalize(path.join(PUB, p.slice(8)));
       if (!f.startsWith(PUB + path.sep)) return send(res, 404, '');
-      return serveFile(res, f);
+      return serveStatic(req, res, f);
     }
     if (p === '/healthz') return json(res, 200, { ok: true });
     if (p === '/robots.txt') return send(res, 200, G.ROBOTS, { 'Content-Type': 'text/plain; charset=utf-8' });
     if (p === '/favicon.ico') return send(res, 204, '');
     const pg = page(p);
-    if (pg) return serveFile(res, path.join(PUB, pg));
+    if (pg) return serveStatic(req, res, path.join(PUB, pg));
     send(res, 404, '没有这个页面', { 'Content-Type': 'text/plain; charset=utf-8' });
   } catch (e) {
     if (!e.status) console.error(e);

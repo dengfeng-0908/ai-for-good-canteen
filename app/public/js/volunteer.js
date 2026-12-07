@@ -23,8 +23,9 @@ async function maskInline(box, file, onUse, useText = '用这张') {
 
 // ---------- 首页 ----------
 async function home() {
-  me = await api.me();
-  const pu = me.toPick ? await api.pickups() : { groups: [] };
+  // 两样一起取，少等一轮
+  const [m, pu] = await Promise.all([api.me(), api.pickups()]);
+  me = m;
   const late = pu.groups.flatMap(g => g.items).filter(p => (p.days ?? 0) >= 3).length;
   const pickFirst = me.toPick > 0;
   show(page(

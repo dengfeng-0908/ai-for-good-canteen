@@ -2,7 +2,7 @@
 // 电脑上铺开；手机上宽表变卡片，不横向截断。
 import { center as api } from './api.js';
 import { icon, logo } from './icons.js';
-import { h, $, mount, toast, clearToast, guard, demoBar, copy, uiIcon, statusTag, flagTags, confirmSheet, sheet, field, qtyText, itemText, pkgName } from './ui.js';
+import { h, $, mount, toast, clearToast, guard, demoBar, copy, uiIcon, statusTag, flagTags, confirmSheet, sheet, picker, field, qtyText, itemText, pkgName } from './ui.js';
 
 // 食堂已收到：同单位的加总；单位不同的（比如需求按枚、收到 1 盒）原样列出
 const recvText = l => [l.arrived || !l.arrivedOther.length ? `${l.arrived} ${l.unit}` : null,
@@ -23,7 +23,9 @@ function navbar(cur) {
       h('a.btn.sm', { href: '#/new' }, '＋ 发布新批次'),
       h('button.btn.ghost.sm', { type: 'button', onclick: () => guard(async () => { await api.logout(); location.hash = '#/'; location.reload(); }) }, '退出'))));
 }
+let lastCur = '#/';
 const show = (cur, ...kids) => {
+  lastCur = cur;
   clearToast();
   mount(app, navbar(cur), h('main.page', {}, ME && ME.recognizerNote ? h('div.note.warn', {}, ME.recognizerNote) : null, kids));
 };
@@ -84,9 +86,9 @@ async function overview() {
         return clickRow(`#/batch/${b.id}`,
           td('批次', h('div', {}, h('div.strong', {}, b.canteen), h('div.sub', {}, `${b.code} · 第 ${b.round} 轮 · 接龙${b.pledgeStatus}`))),
           td('认捐', h('div.need-pills', {}, b.lines.map(l => {
-            const tip = `已认捐 ${l.pledged} / 需要 ${l.qty} ${l.unit}，食堂已收到 ${l.arrived ?? 0} ${l.unit}`;
+            const tip = `已认捐 ${l.pledged} / 需要 ${l.qty} ${l.unit}，食堂已收到 ${l.arrived ?? 0} ${l.unit}${l.otherUnits ? `；另有 ${l.otherUnits} 条认捐单位不同，没算进来，进批次页可以算进去` : ''}`;
             return h('span.need-pill', { class: l.pledged >= l.qty ? 'full' : 'short', tabindex: '0', 'data-tip': tip, 'aria-label': tip },
-              `${l.name} ${l.pledged}/${l.qty} ${l.unit}`, l.pledged >= l.qty ? ' · 已满' : '', l.otherUnits ? `（${l.otherUnits} 条待换算）` : '');
+              `${l.name} ${l.pledged}/${l.qty} ${l.unit}`, l.pledged >= l.qty ? ' · 已满' : '', l.otherUnits ? `（另有 ${l.otherUnits} 条没算进来）` : '');
           }))),
           td('包裹', funnel(b)),
           td('待处理', h('div.tags', {}, issues ? [
@@ -234,20 +236,25 @@ function progressTab(id, d) {
           h('td.r.num', { 'data-label': '已认捐' }, `${l.pledged} ${l.unit}`),
           h('td.r.num', { 'data-label': '还差' }, l.over ? h('span.t-green', {}, `已满（多 ${l.over} ${l.unit}）`) : l.short ? h('span.t-red', {}, `${l.short} ${l.unit}`) : h('span.t-green', {}, '已满')),
           h('td.r.num', { 'data-label': '已收到' }, recvText(l))),
-        l.otherUnits.map(o => h('tr.warn-row', {}, h('td', { colspan: 5 }, h('div.stack.tight', {},
-          h('div', {}, h('b', {}, '需填换算：'), `有人认捐 ${o.qty ?? '?'} ${o.unit || ''} ${o.item}${o.spec ? '（' + o.spec + '）' : ''}，请填 1 ${o.unit || '?'} 等于多少${l.unit}`),
-          h('div.row', {}, o.suggest ? h('button.btn.outline.sm', { type: 'button', onclick: e => guard(async () => { await api.convert(o.id, o.suggest.n); route(); }, e.currentTarget) }, `${o.suggest.text}，采用`) : null,
-            convertForm(o, l.unit))))))];
+        l.otherUnits.map(o => otherUnitRow(o, l))];
       }),
       d.summary.unmatched.length ? h('tr.warn-row', {}, h('td', { colspan: 5 }, '没对上需求的认捐：', d.summary.unmatched.map(itemText).join('、'))) : null))),
     h('section.card', {},
       h('div.card-head', {}, h('h2', {}, '导入接龙'), h('span.right.small.muted', {}, '在线表里选中几行（带表头）复制粘贴，或者粘群里的接龙文字')),
       importForm(id, importBox), importBox));
 }
-function convertForm(o, toUnit) {
-  const n = h('input', { style: 'width:80px', inputmode: 'decimal', placeholder: '?' });
-  return h('span.row', { style: 'gap:8px' }, `1 ${o.unit || '?'} =`, n, toUnit,
-    h('button.btn.sm', { type: 'button', onclick: e => guard(async () => { await api.convert(o.id, n.value); toast('记住了，下次同样的写法会当建议'); route(); }, e.currentTarget) }, '保存换算'));
+// 认捐的单位和需求不一样（需求按斤，有人认捐 2 袋）：先不算进进度，中心知道每袋多少就填上算进去，不知道可以不管
+function otherUnitRow(o, l) {
+  const what = `${o.qty ?? ''} ${o.unit || ''}${o.item}${o.spec ? `（${o.spec}）` : ''}`.trim();
+  const save = async (n, btn) => guard(async () => { await api.convert(o.id, n); await route(); toast(`已算进进度。以后这家食堂再有人按${o.unit}认捐，会提示这个数`); }, btn);
+  const n = h('input', { style: 'width:72px', inputmode: 'decimal', 'aria-label': `1 ${o.unit} 是多少${l.unit}` });
+  return h('tr', {}, h('td', { colspan: 5 }, h('div.note.stack.tight', {},
+    o.qty == null || !o.unit
+      ? h('div', {}, `还有一条「${what}」没写清数量，没算进上面的数，可以问一下捐赠人。`)
+      : [h('div', {}, `还有 ${what}没算进上面的数：这里按${l.unit}算，这条写的是${o.unit}。`),
+        h('div.row', {}, o.suggest ? h('button.btn.outline.sm', { type: 'button', onclick: e => save(o.suggest.n, e.currentTarget) }, o.suggest.text) : null,
+          h('span.row', { style: 'gap:8px' }, `1 ${o.unit} 是`, n, l.unit, h('button.btn.sm', { type: 'button', onclick: e => save(n.value, e.currentTarget) }, '算进去'))),
+        h('div.small.muted', {}, `不知道每${o.unit}多少${l.unit}可以先不填，不影响收货；到了以后食堂清点按实收记。`)])));
 }
 function importForm(id, out) {
   const ta = h('textarea', { placeholder: '粘到这里', style: 'min-height:120px' });
@@ -450,23 +457,26 @@ async function pkg(id) {
     editBox(id, d),
     h('details.more.card', {}, h('summary', {}, `操作记录（${d.audit.length}）`), h('div.body', {},
       d.count ? h('p.small.muted', {}, `清点页打开 ${d.count.started || '—'}，填完 ${d.count.submitted}${d.count.seconds != null ? `，用了 ${d.count.seconds} 秒` : ''}`) : null,
-      h('table.table.cards', {}, h('thead', {}, h('tr', {}, ['时间', '谁', '字段', '改前', '改后', '怎么来的'].map(t => h('th', {}, t)))),
-        h('tbody', {}, d.audit.map(a => h('tr', {}, td('时间', a.at), td('谁', `${a.role} ${a.actor_name || ''}`), td('字段', a.field), td('改前', a.before ?? ''), td('改后', a.after ?? ''), td('来源', a.how))))))));
+      h('table.table.cards', {}, h('thead', {}, h('tr', {}, ['时间', '谁', '改了什么', '改前', '改后', '怎么来的'].map(t => h('th', {}, t)))),
+        h('tbody', {}, d.audit.map(a => h('tr', {}, td('时间', a.at), td('谁', a.who), td('改了什么', a.label), td('改前', a.beforeText), td('改后', a.afterText), td('怎么来的', a.how))))))));
 }
-// 认捐下拉：系统猜的排前面、标出理由；其余按批次列
+// 选认捐：系统猜的排前面、第二行标绿写理由；其余按批次列。每条两行：谁 · 什么多少 / 哪一批
 function pledgeSelect(d, emptyText, selected) {
   const cand = Object.fromEntries(d.candidates.map(c => [c.id, c.why]));
   const opts = [...d.pledgeOptions].sort((a, b) => (b.id in cand) - (a.id in cand));
-  return h('select', {}, h('option', { value: '' }, emptyText), opts.map(o => h('option', { value: o.id, selected: o.id === selected ? true : null },
-    `${o.code} · ${o.donor || '？'} ${o.item || ''} ${o.qty_raw || `${o.qty ?? ''}${o.unit || ''}`}${o.id in cand ? `（可能是：${cand[o.id]}）` : ''}`)));
+  return picker({ title: '对应哪条认捐', value: selected ?? '', options: [{ value: '', title: emptyText },
+    ...opts.map(o => ({ value: o.id, title: `${o.donor || '？'} · ${o.item || ''} ${o.qty_raw || `${o.qty ?? ''}${o.unit || ''}`}`.trim(),
+      sub: `${o.code}${o.id in cand ? ` · 可能是：${cand[o.id]}` : ''}`, hot: o.id in cand }))] });
 }
-// 系统推荐的认捐：给一个「用这条」按钮，点了才选上，不悄悄替人定
+// 系统推荐的认捐：给一个「用这条」按钮，点了才选上，不悄悄替人定。按钮只是上面那个框的快捷方式：
+// 框里选中推荐的那条，按钮显示「已选上」；框里改选别的，按钮变回「用这条」；再点「已选上」就撤销，框回到没选
 function recommend(top, sel) {
   if (!top) return null;
-  const box = h('div.recommend', {}, h('span.t', {}, '可能对应的认捐：', h('b', {}, `${top.donor} · ${top.item} ${top.qty ?? ''}${top.unit || ''}`), h('span.small.muted', {}, `（${top.why}）`)),
-    h('button.btn.outline.sm', { type: 'button', onclick: e => { sel.value = String(top.id); e.currentTarget.textContent = '✓ 已选上'; } }, '用这条'));
-  if (String(sel.value) === String(top.id)) box.querySelector('button').textContent = '✓ 已选上';
-  return box;
+  const on = () => String(sel.value) === String(top.id);
+  const btn = h('button.btn.outline.sm', { type: 'button', onclick: () => { sel.value = on() ? '' : String(top.id); sync(); } });
+  const sync = () => { btn.textContent = on() ? '✓ 已选上（点一下撤销）' : '用这条'; btn.setAttribute('aria-pressed', on() ? 'true' : 'false'); };
+  sel.addEventListener('change', sync); sync();
+  return h('div.recommend', {}, h('span.t', {}, '可能对应的认捐：', h('b', {}, `${top.donor} · ${top.item} ${top.qty ?? ''}${top.unit || ''}`), h('span.small.muted', {}, `（${top.why}）`)), btn);
 }
 function claimBox(id, d, top) {
   const sel = pledgeSelect(d, '选一条认捐', null);
@@ -479,8 +489,8 @@ function claimBox(id, d, top) {
     }, e.currentTarget) }, '认领到这条认捐')));
 }
 function verifyBox(id, d, p, checks, top) {
-  const batchSel = h('select', {}, d.batches.map(b => h('option', { value: b.id, selected: b.id === p.batch_id ? true : null }, b.code)));
-  const regSel = h('select', {}, h('option', { value: '' }, '（没有登记）'), d.registrations.map(r => h('option', { value: r.id, selected: r.id === p.registration_id ? true : null }, `${r.name}（${r.at} 登记）`)));
+  const batchSel = picker({ title: '属于哪一批', value: p.batch_id ?? d.batches[0]?.id, options: d.batches.map(b => ({ value: b.id, title: b.code })) });
+  const regSel = picker({ title: '对应哪条登记', value: p.registration_id ?? '', options: [{ value: '', title: '（没有登记）' }, ...d.registrations.map(r => ({ value: r.id, title: r.name, sub: `${r.at} 登记` }))] });
   const pledgeSel = pledgeSelect(d, '（不对应认捐）', p.pledge_id ?? d.verification?.pledge_id);
   const keep = h('input', { type: 'checkbox', checked: p.flags.includes('数量对不上') ? true : null });
   const concl = h('input', { placeholder: '处理完写一句，比如「少一桶，捐赠人说漏发了」' });
@@ -569,9 +579,15 @@ async function people() {
     })));
 }
 
+// 登录状态和导航上的待办数，跟页面数据一起取，不先等它（服务器在海外，每多等一轮约 0.3 秒）。
+// 只有刚打开、还不知道登没登录时才先等；中途登录过期，页面接口会回 401，转去登录
 async function route() {
-  ME = await api.me();
-  if (!ME.ok) return login();
+  const meP = api.me();
+  if (!ME || !ME.ok) { ME = await meP; if (!ME.ok) return login(); }
+  else meP.then(m => { ME = m; const nav = app.querySelector('.navbar'); if (m.ok && nav) nav.replaceWith(navbar(lastCur)); }).catch(() => {});
+  try { return await routePage(); } catch (e) { if (e.status === 401) { ME = null; return login(); } throw e; }
+}
+function routePage() {
   const hsh = location.hash || '#/';
   let m;
   if ((m = hsh.match(/^#\/batch\/(\d+)(?:\/(\w+))?(?:\/(\w+))?/))) return batch(m[1], m[2], m[3]);

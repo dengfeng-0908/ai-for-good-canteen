@@ -83,15 +83,16 @@ function fmtQtyNoName(it) {
   return `${q} ${it.unit || ''}${it.spec ? `（${it.spec}）` : ''}`.replace(/\s+/g, ' ').trim();
 }
 
-// 品名对需求：互相包含就算，取最长的那个需求名
+// 品名对需求：同名最先；其次认捐的名字里含需求名（大米→米、花生油→油），取最长的需求名；
+// 最后才是需求名里含认捐的名字（蛋→鸡蛋）。所以需求里同时有「油」和「酱油」时，「油」不会被算到酱油上
 function matchDemand(name, demand) {
   if (!name) return null;
-  let best = null;
+  let best = null, bestRank = 0;
   demand.forEach((d, i) => {
     if (!d.name) return;
-    if (name.includes(d.name) || d.name.includes(name)) {
-      if (best == null || d.name.length > demand[best].name.length) best = i;
-    }
+    const rank = name === d.name ? 3 : name.includes(d.name) ? 2 : d.name.includes(name) ? 1 : 0;
+    if (!rank) return;
+    if (rank > bestRank || (rank === bestRank && rank === 2 && d.name.length > demand[best].name.length)) { best = i; bestRank = rank; }
   });
   return best;
 }
