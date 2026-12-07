@@ -3,7 +3,7 @@
 
 const STEPS = ['在路上', '待取', '已取', '已清点', '核对过'];
 const STEP_COL = { 在路上: 'in_transit_at', 待取: 'waiting_at', 已取: 'picked_at', 已清点: 'counted_at', 核对过: 'verified_at' };
-const REASONS = ['少了', '多了', '破损', '东西不一样', '规格不一样', '临期或过期', '找不到对应的认捐', '其他'];
+const REASONS = ['少了', '多了', '单位不同', '破损', '东西不一样', '规格不一样', '临期或过期', '找不到对应的认捐', '其他'];
 const ANON = '一位爱心人士';
 const TZ = 'Asia/Shanghai';
 
@@ -278,10 +278,15 @@ function receiptText(db, p, baseUrl) {
 function recvLine(batch) {
   return [batch.recv_name, batch.recv_phone, batch.recv_address].map(x => (x || '').trim()).filter(Boolean).join(' ');
 }
+// 「2026-12-10」写成「12月10日」，群里平常这么说；别的写法原样留着
+function plainDate(s) {
+  const m = /^\d{4}-(\d{1,2})-(\d{1,2})$/.exec(String(s).trim());
+  return m ? `${+m[1]}月${+m[2]}日` : s;
+}
 function noticeDraft(batch, canteen, baseUrl) {
   const demand = JSON.parse(batch.demand).map(d => `${d.name} ${d.qty} ${d.unit}`).join('、');
   const ben = batch.beneficiaries ? `受益长辈 ${batch.beneficiaries} 位，` : '';
-  const time = [batch.arrive_window ? `建议寄达：${batch.arrive_window}。` : '', batch.deadline ? `接龙截止：${batch.deadline}。` : ''].join('');
+  const time = [batch.arrive_window ? `建议寄达：${batch.arrive_window}。` : '', batch.deadline ? `接龙截止：${plainDate(batch.deadline)}。` : ''].join('');
   return [`【${batch.code}】${canteen.name}筹物`, `${ben}需要：${demand}。`, time || null,
     batch.recv_address ? `寄到：${recvLine(batch)}（志愿者取回后送到食堂）` : null,
     `请在接龙表里填，或在本群接龙。寄出后点这个链接登记一下，包裹到没到、用在哪，都能在这里看到：${baseUrl}/b/${batch.slug}`].filter(Boolean).join('\n');

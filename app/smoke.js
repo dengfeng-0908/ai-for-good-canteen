@@ -225,6 +225,9 @@ async function main() {
     const mm = await post(`/api/vol/pkg/${pA.id}/count`, { labelPhotoId: label, goodsPhotoIds: [goods], items: [{ name: '压榨一级花生油', qty: 1, unit: '桶', spec: '5L' }] }, { token: volToken, expect: 400 });
     check('和登记对不上又没选原因，不能提交；告诉页面是第几项要选原因', JSON.stringify(mm.json.needReason) === '[0]', mm.text);
     check('对不上时的提示也不带登记的数', !/2\s*桶|登记.*2/.test(mm.json.error), mm.json.error);
+    const mu = await post(`/api/vol/pkg/${pA.id}/count`, { labelPhotoId: label, goodsPhotoIds: [goods], items: [{ name: '压榨一级花生油', qty: 2, unit: '箱', spec: '5L' }] }, { token: volToken, expect: 400 });
+    check('数量一样、单位不同（登记 2 桶、清点 2 箱）也算对不上，要选原因', JSON.stringify(mu.json.needReason) === '[0]', mu.text);
+    check('清点原因里有「单位不同」（换算留给中心）', trip.reasons.includes('单位不同') && !trip.reasons.includes('找不到对应的认捐'), trip.reasons.join(','));
     const cr = (await post(`/api/vol/pkg/${pA.id}/count`, { labelPhotoId: label, waybillRead: 'JD0158729436017', goodsPhotoIds: [goods], items: [{ name: '压榨一级花生油', qty: 1, unit: '桶', spec: '5L', reason: '少了' }] }, { token: volToken })).json;
     check('故意少一桶：记成对不上；s08 面单运单号和包裹对不上', cr.mismatch === true && cr.waybillMatch === 0);
     await post('/api/vol/trip/confirm', { confirmerName: '' }, { token: volToken, expect: 400 });
@@ -311,12 +314,16 @@ async function main() {
     const vB = (await post(`/api/center/pkg/${pB.id}/verify`, { batchId: nb.id, registrationId: pBv.pkg.registration_id, publicPhotoIds: [] })).json;
     check('一趟里还有没核对的包裹：先不出到货清单', vB.arrival.length === 0);
     const eggPledge = bd.pledges.find(x => x.item && x.item.includes('鸡蛋'));
+    const c7 = (await get(`/api/center/pkg/${s07a.id}`)).json.candidates;
+    check('推荐认捐：同品类时数量越接近排越前（实收 30 枚，30 枚的排在 50、60 枚前面）', c7.length === 5 && c7.slice(0, 4).every(c => c.qty === 30) && c7[4].qty === 50 && !('gap' in c7[0]), JSON.stringify(c7.map(c => c.donor + c.qty)));
     const v7 = (await post(`/api/center/pkg/${s07a.id}/verify`, { batchId: nb.id, pledgeId: eggPledge.id, publicPhotoIds: [] })).json;
     check('这趟都核对过了：到货清单把两个包裹的实收合在一起，致谢写到人', v7.arrival.length === 1 && v7.arrival[0].includes('东北大米 2 袋（10kg）') && v7.arrival[0].includes('鸡蛋 30 枚') && v7.arrival[0].includes('小鹿') && v7.arrival[0].includes(eggPledge.donor_name), JSON.stringify(v7.arrival));
     const sum4 = (await post(`/api/center/batch/${nb.id}/summary-draft`)).json;
     check('核对以后累计公示的实收跟着变；单位不同的另列，不硬换算', sum4.text.includes('实收 30 枚，另收到 1 盒（30枚装）') && sum4.id === sum1.id, sum4.text);
     check('单位混着时只说有没有：按单位分开比，鸡蛋还有在路上的，米认捐 2 袋收到 2 袋就不写', sum4.text.includes('另收到 1 盒（30枚装），还有的在路上或等清点') && sum4.text.includes('另认捐 2 袋，实收 0 斤，另收到 2 袋（10kg）；'), sum4.text);
     drafts = (await get('/api/center/drafts')).json;
+    const r7 = drafts.find(d => d.kind === '回执' && d.ref === `package:${s07a.id}`);
+    check('只关联认捐、没有登记的包裹：回执「发给」用认捐里的称呼', r7 && r7.to === eggPledge.donor_name, JSON.stringify(r7 && r7.to));
     check('每趟只出一条到货清单', drafts.filter(d => d.kind === '到货清单').length === 2);
 
     console.log('第 6 步：公开进度页；输入手机尾号找回第 2 步的包裹');
@@ -366,7 +373,9 @@ async function main() {
     const qsC = cs2.find(c => c.id === qs.id);
     check('新加的食堂还没有志愿者：收件默认只有食堂地址', qsC.recvDefault.address === '某某县某某镇青山村便民服务点（示意）' && !qsC.recvDefault.name && !qsC.recvDefault.phone);
     check('柳溪的下一批默认带上这一批改过的收件信息', cs2.find(c => c.id === canteen.id).recvDefault.address === NEW_ADDR);
-    const qb = (await post('/api/center/batches', { canteenId: qs.id, collectDate: '2026-12-05', demand: [{ name: '鸡蛋', qty: 240, unit: '枚' }, { name: '米', qty: 100, unit: '斤' }] })).json;
+    const qb = (await post('/api/center/batches', { canteenId: qs.id, collectDate: '2026-12-05', deadline: '2026-12-10', demand: [{ name: '鸡蛋', qty: 240, unit: '枚' }, { name: '米', qty: 100, unit: '斤' }] })).json;
+    const qn = (await get(`/api/center/batch/${qb.id}`)).json.drafts.find(d => d.kind === '筹物通知');
+    check('筹物通知里的截止日期写成「12月10日」', qn && qn.text.includes('接龙截止：12月10日。') && !qn.text.includes('2026-12-10'), qn && qn.text);
     cookie = '';
     const ew = await get(`/api/pub/batch/${slug}/elsewhere`);
     const egg = ew.json.items.find(i => i.name === '鸡蛋');

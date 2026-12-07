@@ -222,14 +222,21 @@ function pledgeCandidates(p) {
   const reg = p.registration_id ? db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id) : null;
   const c = db.get('SELECT items FROM counts WHERE package_id = ?', p.id);
   const names = [...J(p.items), ...(c ? J(c.items) : [])].map(i => i.name).filter(Boolean);
+  const qtyItems = c ? J(c.items) : J(p.items); // 比数量：清点过的用实收，没清点的用登记
   const out = [];
   for (const pl of pledges) {
     let score = 0; const why = [];
     if (reg && reg.display_name && pl.donor_name && reg.display_name === pl.donor_name) { score += 2; why.push('称呼一样'); }
     if (names.some(n => pl.item && (n.includes(pl.item) || pl.item.includes(n) || sharesKeyChar(n, pl.item)))) { score += 1; why.push('物品像'); }
-    if (score) out.push({ id: pl.id, donor: pl.donor_name, item: pl.item, qty: pl.qty, unit: pl.unit, spec: pl.spec, score, why: why.join('、') });
+    if (score) out.push({ id: pl.id, donor: pl.donor_name, item: pl.item, qty: pl.qty, unit: pl.unit, spec: pl.spec, score, why: why.join('、'), gap: qtyGap(pl, qtyItems) });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, 5);
+  // 分数一样时，数量越接近排越前（单位不同或没有数量的排后面）
+  return out.sort((a, b) => b.score - a.score || a.gap - b.gap).slice(0, 5).map(({ gap, ...o }) => o);
+}
+function qtyGap(pl, items) {
+  const gaps = items.filter(i => pl.qty != null && i.qty != null && i.qty !== '' && i.unit && i.unit === pl.unit && i.name && pl.item && (i.name.includes(pl.item) || pl.item.includes(i.name) || sharesKeyChar(i.name, pl.item)))
+    .map(i => Math.abs(Number(i.qty) - pl.qty)).filter(Number.isFinite);
+  return gaps.length ? Math.min(...gaps) : Infinity;
 }
 function sharesKeyChar(a, b) { return ['油', '米', '蛋', '面', '盐'].some(k => a.includes(k) && b.includes(k)); }
 
@@ -238,6 +245,7 @@ function itemMismatch(expected, it) {
   if (!expected.length) return false;
   const e = expected.find(x => x.name && it.name && (x.name.includes(it.name) || it.name.includes(x.name)));
   if (!e) return true;
+  if (e.unit && it.unit && e.unit !== it.unit) return true; // 单位不同也算对不上，换算由中心在批次页填
   if (e.qty == null || e.qty === '') return false;
   return Number(e.qty) !== Number(it.qty);
 }
@@ -1005,13 +1013,16 @@ function arrivalDrafts(pkgId) {
   }
   return out;
 }
-// 草稿写明发给谁：回执经包裹找到登记的称呼；发群里的写哪个群
+// 草稿写明发给谁：回执经包裹找到登记的称呼，没有登记的用关联认捐里的称呼；发群里的写哪个群
 const DRAFT_TO = { 筹物通知: '捐赠群', 到货清单: '捐赠群和食堂群', 累计公示: '捐赠群' };
 function draftTo(d) {
   if (DRAFT_TO[d.kind]) return DRAFT_TO[d.kind];
   if (d.kind !== '回执' || !d.ref || !d.ref.startsWith('package:')) return null;
-  const p = db.get('SELECT registration_id FROM packages WHERE id = ?', +d.ref.slice(8));
-  return p && p.registration_id ? D.displayName(db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id)) : null;
+  const p = db.get('SELECT registration_id, pledge_id FROM packages WHERE id = ?', +d.ref.slice(8));
+  if (!p) return null;
+  if (p.registration_id) return D.displayName(db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id));
+  const pl = p.pledge_id && db.get('SELECT donor_name FROM pledges WHERE id = ?', p.pledge_id);
+  return (pl && pl.donor_name) || null;
 }
 on('GET', '/api/center/drafts', req => {
   needCenter(req);
