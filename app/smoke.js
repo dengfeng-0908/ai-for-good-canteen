@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const G = require('./lib/guard');
+const D = require('./lib/domain');
 
 const PORT = 3199, PORT_B = 3198, WB_PORT = 3197, PORT_C = 3196;
 const BASE_A = `http://127.0.0.1:${PORT}`;
@@ -119,7 +120,7 @@ async function main() {
   for (const port of [PORT, PORT_B, WB_PORT, PORT_C]) await portFree(port);
   await new Promise(r => wb.listen(WB_PORT, '127.0.0.1', r));
   // 服务 A：走主流程。限额调小，方便验证到了上限会拦
-  const srv = startServer(PORT, dataDir, { VISION_TIMEOUT_MS: '1500', RECOG_PER_IP_HOUR: '3', UPLOAD_PER_IP_HOUR: '3', PHOTO_MAX_KB: '64', LOGIN_MAX_FAILS: '3', LOGIN_LOCK_MIN: '15' });
+  const srv = startServer(PORT, dataDir, { VISION_TIMEOUT_MS: '1500', RECOG_PER_IP_HOUR: '3', UPLOAD_PER_IP_HOUR: '3', PHOTO_MAX_KB: '64', LOGIN_MAX_FAILS: '3', LOGIN_LOCK_MIN: '15', PLEDGE_PER_IP_HOUR: '4' });
   let srvB = null;
   try {
     await waitUp(BASE_A);
@@ -152,6 +153,9 @@ async function main() {
     check('鸡蛋认捐 350 枚，超出需求 50', L('鸡蛋').pledged === 350 && L('鸡蛋').over === 50, JSON.stringify(L('鸡蛋')));
     check('油认捐 2 桶，还差 3 桶', L('油').pledged === 2 && L('油').short === 3);
     check('大米 2 袋单列「单位不同，待中心定」', L('米').otherUnits.length === 1 && L('米').pledged === 0);
+    check('大米 2 袋没写每袋多少斤：不给换算建议', !L('米').otherUnits[0].suggest);
+    const dm = [{ name: '油' }, { name: '酱油' }, { name: '米' }, { name: '鸡蛋' }];
+    check('品名对需求：「油」对上油不对上酱油，花生油归油，大米归米，蛋归鸡蛋', D.matchDemand('油', dm) === 0 && D.matchDemand('酱油', dm) === 1 && D.matchDemand('花生油', dm) === 0 && D.matchDemand('大米', dm) === 2 && D.matchDemand('蛋', dm) === 3);
     check('发布时写了筹物通知草稿', bd.drafts.some(d => d.kind === '筹物通知' && d.text.includes('【柳溪1201】')));
     check('第一批的收件信息默认用这家食堂志愿者的称呼、电话和食堂地址', bd.batch.recv_name === '王老师（示意）' && bd.batch.recv_phone === VOL_PHONE && bd.batch.recv_address === canteen.address, JSON.stringify([bd.batch.recv_name, bd.batch.recv_phone, bd.batch.recv_address]));
     check('筹物通知带上收件信息（一行）', bd.drafts.some(d => d.kind === '筹物通知' && d.text.includes(`寄到：王老师（示意） ${VOL_PHONE} ${canteen.address}`)));
@@ -213,8 +217,15 @@ async function main() {
     check('页面里没有浏览器自带的 confirm / prompt / alert 弹窗', !native.length, native.join(','));
     const noFx = ['donor', 'volunteer', 'center'].filter(f => !fs.readFileSync(path.join(__dirname, `public/${f}.html`), 'utf8').includes('src="/static/js/fx.js"'));
     check('三个页面都引入了特效层 fx.js', !noFx.length, noFx.join(','));
+    const darkable = ['donor', 'volunteer', 'center'].filter(f => !fs.readFileSync(path.join(__dirname, `public/${f}.html`), 'utf8').includes('<meta name="color-scheme" content="light">'));
+    check('三个页面都声明只用浅色（微信深色模式不把白卡反色）', !darkable.length, darkable.join(','));
     const online = ['fx.js', 'icons.js'].filter(f => /https?:\/\//.test(js[f] || 'http://缺文件'));
     check('fx.js、icons.js 里没有 http:// 或 https://（不联网加载）', !online.length, online.join(','));
+    const st1 = await fetch(`${BASE}/static/js/ui.js`); const lm = st1.headers.get('last-modified');
+    const st2 = await fetch(`${BASE}/static/js/ui.js`, { headers: { 'If-Modified-Since': lm } });
+    check('脚本没改过：浏览器再问时回 304，不重新下载', st1.status === 200 && lm && st2.status === 304 && (await st2.text()) === '', `${st1.status} ${lm} ${st2.status}`);
+    const noLogin = await fetch(`${BASE}/api/center/lists`);
+    check('中心接口没登录回 401（页面靠它转去登录）', noLogin.status === 401 && (await noLogin.json()).error === '请先登录');
     await post(`/api/vol/pkg/${pA.id}/count-start`, {}, { token: volToken });
     const label = (await post('/api/vol/photo', { kind: 'label', image: JPEG, packageId: pA.id }, { token: volToken })).json.photoId;
     const goods = (await post('/api/vol/photo', { kind: 'goods', image: JPEG, packageId: pA.id }, { token: volToken })).json.photoId;
@@ -265,6 +276,7 @@ async function main() {
     let pd = (await get(`/api/center/pkg/${s06a.id}`)).json;
     const ed = pd.audit.find(a => a.field === 'pickup_place' && a.how === '中心改');
     check('中心改取件点：进操作记录，有改前和改后', ed && ed.before === '石桥村韵达快递超市' && ed.after === '石桥村韵达快递超市（东门）' && pd.pkg.pickup_place === '石桥村韵达快递超市（东门）');
+    check('操作记录给人看：写「取件点」，谁是「中心」不重复', ed.label === '取件点' && ed.who === '中心' && ed.afterText === '石桥村韵达快递超市（东门）', JSON.stringify(ed));
     const dupEdit = await post(`/api/center/pkg/${s06a.id}/edit`, { fields: { waybill: S05[0].waybill } }, { expect: 409 });
     check('改成别的包裹的运单号：拦住，提示可能是同一个包裹', dupEdit.json.error.includes('同一个包裹'));
     await post(`/api/center/pkg/${pB.id}/edit`, { fields: { pickup_code: '9-9-9999' } }, { expect: 409 });
@@ -274,6 +286,8 @@ async function main() {
     const pBd2 = (await get(`/api/center/pkg/${pB.id}`)).json;
     const itemAudit = pBd2.audit.find(a => a.field === 'items' && a.how === '中心改');
     check('没清点的包裹能改登记的物品，记下改前改后', pBd2.pkg.items.find(i => i.name === '东北大米').qty === '2' && itemAudit && itemAudit.before.includes('"qty":"1"') && itemAudit.after.includes('"qty":"2"'));
+    check('操作记录里物品写成「东北大米 2 袋」，不是原始数据', itemAudit.label === '登记的物品' && itemAudit.afterText.includes('东北大米 2') && !itemAudit.afterText.includes('{'), itemAudit.afterText);
+    check('操作记录没有英文字段名，也没有推算出的到站日期单列', [pd, pBd2].every(x => x.audit.every(a => a.label && !/[a-z_]{3,}/.test(a.label) && a.field !== 'arrival_at' && !/\d{4}-\d\d-\d\dT/.test(a.afterText))), JSON.stringify(pBd2.audit.map(a => [a.label, a.afterText])));
     await post(`/api/center/pkg/${pA.id}/edit`, { fields: {}, items: [{ name: '压榨一级花生油', qty: '3' }] }, { expect: 409 });
     check('清点过的包裹，登记的物品不能再改', true);
 
@@ -299,6 +313,44 @@ async function main() {
     pd = (await get(`/api/center/pkg/${s07a.id}`)).json;
     check('清除「有问题」：标记没了，原因进操作记录', !pd.pkg.flags.includes('有问题') && pd.audit.some(a => a.field === '清除「有问题」的原因' && a.after === '驿站重新开柜，找到了' && a.before.includes('柜子打不开')));
     check('清除后离开「有问题」清单', !(await get('/api/center/lists')).json.mismatch.some(p => p.id === s07a.id));
+
+    console.log('中心代标「已取走」；「处理过的」');
+    const lists4 = (await get('/api/center/lists')).json;
+    const np = lists4.noPickup.find(p => p.waybill === '尾号1945'); // s06 第二件：12-04 到站
+    const npVol = lists4.noPickup.find(p => p.waybill === '尾号4417'); // s07 桃源村那件：留给志愿者自己取
+    const savedCookie = cookie; cookie = '';
+    const noLoginPick = await post(`/api/center/pkg/${np.id}/picked`, {}, { expect: 401 });
+    check('没登录不能代标已取走', noLoginPick.json.error === '请先登录');
+    await post(`/api/center/pkg/${np.id}/picked`, {}, { token: volToken, expect: 401 });
+    check('志愿者的链接也调不了中心代标', true);
+    cookie = savedCookie;
+    await post(`/api/center/pkg/${np.id}/picked`);
+    const npd = (await get(`/api/center/pkg/${np.id}`)).json;
+    const npAudit = npd.audit.find(a => a.field === 'status' && a.after === '已取');
+    check('中心代标后状态是「已取」，取件码不再显示', npd.pkg.status === '已取' && !npd.pkg.pickup_code && !npd.pkg.pickup_code_any);
+    check('操作记录写着中心代标：谁「中心」、状态 待取 → 已取、怎么来的「中心代标」', npAudit && npAudit.who === '中心' && npAudit.label === '状态' && npAudit.beforeText === '待取' && npAudit.how === '中心代标', JSON.stringify(npAudit));
+    check('代标后离开「没人取」', !(await get('/api/center/lists')).json.noPickup.some(p => p.id === np.id));
+    const tripNp = (await get('/api/vol/trip', { token: volToken })).json;
+    check('志愿者「在食堂清点」里有这件，实收空着、不带登记数', tripNp.packages.some(p => p.id === np.id && p.count === null) && noQty(tripNp.packages));
+    const dupPick = await post(`/api/center/pkg/${np.id}/picked`, {}, { expect: 409 });
+    check('已取的不能再代标，回一句白话', dupPick.json.error.includes('只有「待取」的才能标为已取走'), dupPick.json.error);
+    await post(`/api/center/pkg/${pA.id}/picked`, {}, { expect: 409 });
+    check('核对过的包裹也标不了', true);
+    // 志愿者自己取走一件到站满 3 天的：也算「处理过的」
+    if (npVol) await post(`/api/vol/pkg/${npVol.id}/picked`, {}, { token: volToken });
+    const hd = await get('/api/center/handled');
+    const hItems = hd.json.items;
+    const hOf = id => hItems.filter(x => x.pkg.id === id).flatMap(x => x.what);
+    check('处理过的：有中心认领，写成「认领到 阿May · 大米 …」', hOf(s06a.id).some(w => w.startsWith('认领到 阿May · 大米')), JSON.stringify(hOf(s06a.id)));
+    check('处理过的：有核对，选了先留在「对不上」的也写上', hOf(pA.id).some(w => w.startsWith('核对并公开，先留在「对不上」里继续跟进：少一桶')), JSON.stringify(hOf(pA.id)));
+    check('处理过的：有清除「有问题」，带原因', hOf(s07a.id).includes('清除「有问题」：驿站重新开柜，找到了'), JSON.stringify(hOf(s07a.id)));
+    check('处理过的：有中心代标已取走', hOf(np.id).some(w => w.startsWith('代标已取走')), JSON.stringify(hOf(np.id)));
+    check('处理过的：志愿者取走到站满 3 天的也在，到站不满 3 天的取件不算', (!npVol || hOf(npVol.id).some(w => w.startsWith('取走了'))) && !hOf(pA.id).some(w => w.startsWith('取走了')), JSON.stringify(npVol && hOf(npVol.id)));
+    check('处理过的：新的在前，每条有时间、谁、包裹', hItems.length >= 5 && hItems[0].pkg.id === (npVol ? npVol.id : np.id) && hItems.every(x => x.at && x.who && x.what.length && x.pkg.id), JSON.stringify(hItems.slice(0, 2)));
+    check('处理过的：没有手机号、取件码、尾号', !hd.text.includes(VOL_PHONE) && !hd.text.includes(DONOR_TAIL) && !ALL_CODES.some(c => hd.text.includes(c)) && !/phone/i.test(hd.text));
+    cookie = '';
+    check('处理过的：没登录拿不到', (await get('/api/center/handled', { expect: 401 })).status === 401);
+    cookie = savedCookie;
 
     console.log('到货清单、累计公示只算核对过的实收');
     await post(`/api/vol/pkg/${s07a.id}/picked`, {}, { token: volToken });
@@ -330,7 +382,7 @@ async function main() {
     cookie = '';
     const pub = await get(`/api/pub/batch/${slug}`);
     check('公开接口有收件人、电话、地址三项', JSON.stringify(pub.json.recipient) === JSON.stringify({ name: '王老师（示意）', phone: VOL_PHONE, address: canteen.address }), JSON.stringify(pub.json.recipient));
-    check('公开接口只多了收件信息这一项，没有别的字段', JSON.stringify(Object.keys(pub.json).sort()) === JSON.stringify(['arriveWindow', 'beneficiaries', 'canteen', 'code', 'deadline', 'demand', 'packages', 'pledgeStatus', 'recipient', 'recognizer', 'round', 'unclaimed']), Object.keys(pub.json).join(','));
+    check('公开接口只多了收件信息、任务信息（日常 / 特殊、标题、缘由、能不能认捐），没有别的字段', JSON.stringify(Object.keys(pub.json).sort()) === JSON.stringify(['arriveWindow', 'beneficiaries', 'canteen', 'code', 'deadline', 'demand', 'kind', 'packages', 'pledgeClosed', 'pledgeStatus', 'recipient', 'recognizer', 'round', 'story', 'title', 'unclaimed']), Object.keys(pub.json).join(','));
     const { recipient: _r, ...pubRest } = pub.json;
     check('收件信息以外，公开接口里没有志愿者的称呼、电话和链接', !JSON.stringify(pubRest).includes('王老师') && !pub.text.includes(volToken));
     privacyCheck('公开进度页接口（除了公开的收件电话）', pub.text, [VOL_PHONE]);
@@ -373,9 +425,12 @@ async function main() {
     const qsC = cs2.find(c => c.id === qs.id);
     check('新加的食堂还没有志愿者：收件默认只有食堂地址', qsC.recvDefault.address === '某某县某某镇青山村便民服务点（示意）' && !qsC.recvDefault.name && !qsC.recvDefault.phone);
     check('柳溪的下一批默认带上这一批改过的收件信息', cs2.find(c => c.id === canteen.id).recvDefault.address === NEW_ADDR);
-    const qb = (await post('/api/center/batches', { canteenId: qs.id, collectDate: '2026-12-05', deadline: '2026-12-10', demand: [{ name: '鸡蛋', qty: 240, unit: '枚' }, { name: '米', qty: 100, unit: '斤' }] })).json;
+    const qb = (await post('/api/center/batches', { canteenId: qs.id, collectDate: '2026-12-05', deadline: '2099-12-10', demand: [{ name: '鸡蛋', qty: 240, unit: '枚' }, { name: '米', qty: 100, unit: '斤' }] })).json;
     const qn = (await get(`/api/center/batch/${qb.id}`)).json.drafts.find(d => d.kind === '筹物通知');
-    check('筹物通知里的截止日期写成「12月10日」', qn && qn.text.includes('接龙截止：12月10日。') && !qn.text.includes('2026-12-10'), qn && qn.text);
+    check('筹物通知里的截止日期写成「12月10日」', qn && qn.text.includes('接龙截止：12月10日。') && !qn.text.includes('2099-12-10'), qn && qn.text);
+    await post(`/api/center/batch/${qb.id}/import/commit`, { source: 'chat', rows: [{ donor: '小周', item: '大米', qty_raw: '2袋（10斤装）', qty: 2, unit: '袋', spec: '10斤装', change: '新增' }] });
+    const qMi = (await get(`/api/center/batch/${qb.id}`)).json.summary.lines.find(l => l.name === '米');
+    check('认捐写「2 袋（10斤装）」、需求按斤：按规格给建议 1 袋 = 10 斤、共 20 斤，没点之前不算进去', qMi.pledged === 0 && qMi.otherUnits[0].suggest && qMi.otherUnits[0].suggest.n === 10 && qMi.otherUnits[0].suggest.text.includes('共 20 斤'), JSON.stringify(qMi.otherUnits));
     cookie = '';
     const ew = await get(`/api/pub/batch/${slug}/elsewhere`);
     const egg = ew.json.items.find(i => i.name === '鸡蛋');
@@ -472,6 +527,97 @@ async function main() {
     check('中心总览：今天识别了几次、扣了多少积分（失败的也算次数）', u.count === wbCalls && u.count - u.ok === 2 && u.credits === Math.round((u.ok * 0.05) * 100) / 100, JSON.stringify(u) + ` wbCalls=${wbCalls}`);
     check('中心总览：数据目录占用和上限', ov.usage.diskMb >= 0 && ov.usage.diskMaxMb === 1024);
 
+    console.log('募捐广场和网上认捐');
+    cookie = '';
+    const pageOf = async u => { const r = await fetch(BASE + u); return { status: r.status, text: await r.text() }; };
+    const rootPg = await pageOf('/');
+    check('根网址打开募捐广场（捐赠人页面），/b、/b/ 也是', rootPg.status === 200 && rootPg.text.includes('/static/js/donor.js') &&
+      (await pageOf('/b')).text.includes('/static/js/donor.js') && (await pageOf('/b/')).text.includes('/static/js/donor.js'));
+    const cPg = await pageOf('/c/');
+    check('中心还是从 /c/ 进', cPg.status === 200 && cPg.text.includes('/static/js/center.js') && !rootPg.text.includes('center.js'));
+    await post('/api/center/login', { password: 'smoke-pass' });
+    const FUT = '2099-12-20';
+    await post('/api/center/batches', { canteenId: canteen.id, collectDate: '2026-12-08', kind: '特殊', title: '', deadline: FUT, demand: [{ name: '米', qty: 1, unit: '斤' }] }, { expect: 400 });
+    await post('/api/center/batches', { canteenId: canteen.id, collectDate: '2026-12-08', kind: '特殊', title: '新食堂开业', deadline: '', demand: [{ name: '米', qty: 1, unit: '斤' }] }, { expect: 400 });
+    check('特殊任务没写标题、没选截止日期：不收', true);
+    const sp = (await post('/api/center/batches', { canteenId: canteen.id, collectDate: '2026-12-08', kind: '特殊', title: '新食堂开业：先备齐调料和大米', story: '22 位长辈下周起在村里吃上热饭（示意）', deadline: FUT,
+      demand: [{ name: '米', qty: 100, unit: '斤' }, { name: '鸡蛋', qty: 60, unit: '枚' }, { name: '酱油', qty: 6, unit: '瓶' }] })).json;
+    const spSlug = sp.link.split('/b/')[1];
+    let spd = (await get(`/api/center/batch/${sp.id}`)).json;
+    const spNotice = spd.drafts.find(d => d.kind === '筹物通知').text;
+    check('特殊任务的筹物通知：第一行写标题和缘由，带「直接认捐」', spNotice.split('\n')[0] === `【${sp.code}】新食堂开业：先备齐调料和大米——22 位长辈下周起在村里吃上热饭（示意）` && spNotice.includes('可以直接认捐'), spNotice);
+    const past = (await post('/api/center/batches', { canteenId: qs.id, collectDate: '2026-11-01', deadline: '2026-11-05', demand: [{ name: '油', qty: 3, unit: '桶' }] })).json;
+    const pastSlug = past.link.split('/b/')[1];
+    cookie = '';
+    let plz = await get('/api/pub/plaza');
+    check('广场：特殊任务排在最前，日常的在后', plz.json.open[0].slug === spSlug && plz.json.open[0].kind === '特殊' && plz.json.open[0].title === '新食堂开业：先备齐调料和大米' && plz.json.open.slice(1).every(b => b.kind === '日常'), plz.text.slice(0, 300));
+    check('广场：截止了的、筹满的不在首屏，收在「已经筹满或截止」里', plz.json.done.some(b => b.slug === pastSlug && b.state === '已截止') && !plz.json.open.some(b => b.slug === pastSlug));
+    check('广场接口每批只有公开的字段', plz.json.open.concat(plz.json.done).every(b => Object.keys(b).sort().join(',') === 'canteen,code,deadline,deadlineDay,demand,kind,slug,state,story,title') &&
+      plz.json.open[0].demand.every(d => Object.keys(d).sort().join(',') === 'name,pledged,qty,short,unit'));
+    check('广场接口没有捐赠人称呼、收件人、志愿者、链接令牌', !['小鹿', '阿May', '大橙子', '王老师', canteen.address, NEW_ADDR, volToken, '"recipient"', 'recv'].some(x => plz.text.includes(x)));
+    privacyCheck('广场接口', plz.text);
+    // 网上认捐
+    const spPub = (await get(`/api/pub/batch/${spSlug}`)).json;
+    check('特殊任务的批次页带标题、缘由，能认捐', spPub.kind === '特殊' && spPub.title === '新食堂开业：先备齐调料和大米' && spPub.story.includes('22 位') && spPub.pledgeClosed === null);
+    const wp = (await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 0, qty: 30, name: '阿May' }, { ip: '198.51.100.70' })).json;
+    check('网上认捐成功：回收件信息，告诉还差多少', wp.ok && wp.item === '米' && wp.qty === 30 && wp.unit === '斤' && wp.short === 70 && wp.recipient && wp.recipient.address === NEW_ADDR);
+    await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 1, qty: 10, name: '晚风' }, { ip: '198.51.100.71' });
+    await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 2, qty: 2, name: '' }, { ip: '198.51.100.71' });
+    plz = await get('/api/pub/plaza');
+    const spPl = plz.json.open.find(b => b.slug === spSlug);
+    check('网上认捐马上算进广场：米还差 70 斤、鸡蛋还差 50 枚', spPl.demand[0].pledged === 30 && spPl.demand[0].short === 70 && spPl.demand[1].short === 50, JSON.stringify(spPl.demand));
+    const ovr = await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 0, qty: 71, name: '多认的' }, { ip: '198.51.100.72', expect: 409 });
+    check('认捐超过还差的：不收，说只差多少，推荐别家还缺米的', ovr.json.error === '这一样只差 70 斤了' && ovr.json.short === 70 && ovr.json.elsewhere.some(o => o.slug === qb.link.split('/b/')[1] && o.short === 100), ovr.text);
+    privacyCheck('认捐超了的推荐', ovr.text);
+    await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 9, qty: 1 }, { ip: '198.51.100.72', expect: 400 });
+    await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 0, qty: 0 }, { ip: '198.51.100.72', expect: 400 });
+    check('没选哪一样、数量是 0：不收', true);
+    const egFull = await post(`/api/pub/batch/${slug}/pledge`, { demandIdx: 2, qty: 1 }, { ip: '198.51.100.72', expect: 409 });
+    check('已经够了的那一样：回「暂时不需要这么多」', egFull.json.error.includes('暂时不需要这么多') && egFull.json.short === 0, egFull.text);
+    const closedP = await post(`/api/pub/batch/${pastSlug}/pledge`, { demandIdx: 0, qty: 1 }, { ip: '198.51.100.73', expect: 409 });
+    check('过了截止日期：不能认捐，说一句白话', closedP.json.error.includes('已经截止了') && (await get(`/api/pub/batch/${pastSlug}`)).json.pledgeClosed.includes('已经截止了'), closedP.text);
+    const lateReg = await post(`/api/pub/batch/${pastSlug}/register`, { photoIds: [], card: { packages: [{ courier: '圆通速递', waybill: 'YT0000000777' }], items: [] }, name: '示意', tail: '' });
+    check('截止以后，寄出的照常能登记', lateReg.json.packages.length === 1);
+    for (let i = 0; i < 4; i++) await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 0, qty: 1 }, { ip: '198.51.100.74' });
+    const rl = await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 0, qty: 1 }, { ip: '198.51.100.74', expect: 429 });
+    check('网上认捐按 IP 限次（测试里设每小时 4 次）', rl.json.error.includes('太多'), rl.text);
+    check('别的 IP 不受影响', (await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 0, qty: 1 }, { ip: '198.51.100.75' })).json.ok);
+    // 中心：认捐列表、作废、导入标重复
+    await post('/api/center/login', { password: 'smoke-pass' });
+    spd = (await get(`/api/center/batch/${sp.id}`)).json;
+    const webPl = spd.pledges.filter(p => p.source === '网上认捐');
+    check('中心认捐列表里能看出网上认捐；不填称呼的记成「一位爱心人士」，单位和需求一样', webPl.length === 8 && webPl.every(p => p.confirmed === 1) && webPl.some(p => p.donor_name === '一位爱心人士' && p.unit === '瓶') && webPl.find(p => p.donor_name === '阿May').unit === '斤');
+    const before = spd.summary.lines[0].pledged;
+    const mayId = webPl.find(p => p.donor_name === '阿May').id;
+    await post(`/api/center/pledge/${mayId}/void`, {}, { expect: 200 });
+    spd = (await get(`/api/center/batch/${sp.id}`)).json;
+    check('中心作废一条网上认捐：进度回落', spd.summary.lines[0].pledged === before - 30 && !spd.pledges.some(p => p.id === mayId), `${before} → ${spd.summary.lines[0].pledged}`);
+    await post(`/api/center/pledge/${mayId}/void`, {}, { expect: 404 });
+    const tablePl = bd.pledges.find(p => p.source === 'table');
+    await post(`/api/center/pledge/${tablePl.id}/void`, {}, { expect: 409 });
+    check('接龙导入的认捐不能在这里作废', true);
+    cookie = ''; await post(`/api/center/pledge/${mayId}/void`, {}, { expect: 401 }); await post('/api/center/login', { password: 'smoke-pass' });
+    await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 0, qty: 5, name: '阿May' }, { ip: '198.51.100.76' });
+    const dupT = (await post(`/api/center/batch/${sp.id}/import/preview`, { text: sheet })).json;
+    const dupRows = dupT.groups[0].rows.filter(r => r.dupWeb);
+    check('导入表格预览：同称呼、同物资的网上认捐标「可能重复」（晚风 鸡蛋），别的不标', dupRows.length === 1 && dupRows[0].donor === '晚风', JSON.stringify(dupRows.map(r => r.donor)));
+    const dupC = (await post(`/api/center/batch/${sp.id}/import/preview`, { text: chat })).json;
+    check('导入群聊预览：阿May 的大米对上她网上认捐的米，标「可能重复」；小鹿的菜籽油不标', dupC.rows.find(r => r.donor === '阿May').dupWeb === true && dupC.rows.find(r => r.donor === '小鹿').dupWeb === false, JSON.stringify(dupC.rows));
+    // 改任务信息：改标题，没发的筹物通知跟着改
+    await post(`/api/center/batch/${sp.id}/meta`, { kind: '特殊', title: '', deadline: FUT }, { expect: 400 });
+    const mt = (await post(`/api/center/batch/${sp.id}/meta`, { kind: '特殊', title: '新食堂开业（示意）', story: '', deadline: FUT })).json;
+    spd = (await get(`/api/center/batch/${sp.id}`)).json;
+    check('中心改任务标题、去掉缘由：改了两项，没发的筹物通知第一行跟着改', mt.changed === 2 && spd.batch.title === '新食堂开业（示意）' && spd.batch.story === null && spd.drafts.find(d => d.kind === '筹物通知').text.startsWith(`【${sp.code}】新食堂开业（示意）\n`));
+    await post(`/api/center/batch/${sp.id}/meta`, { kind: '日常', title: '新食堂开业（示意）', deadline: FUT });
+    check('改回日常：标题不留，广场上排到日常里', (await get(`/api/center/batch/${sp.id}`)).json.batch.title === null && (await get('/api/pub/plaza')).json.open.find(b => b.slug === spSlug).kind === '日常');
+    {
+      const { DatabaseSync: DSa } = require('node:sqlite');
+      const adb = new DSa(path.join(dataDir, 'canteen.db'), { readOnly: true });
+      const ar = adb.prepare(`SELECT * FROM audit WHERE entity = 'pledge' AND entity_id = ? ORDER BY id`).all(mayId);
+      adb.close();
+      check('操作记录：网上认捐一条、中心作废一条', ar.length === 2 && ar[0].how === '网上认捐' && ar[0].role === '捐赠人' && ar[1].how === '中心作废' && ar[1].field === 'deleted', JSON.stringify(ar.map(a => [a.role, a.how, a.field])));
+    }
+
     // 服务 B：每天上限、存储上限
     console.log('公网保护：全站每天的识别上限、存储上限（另起一个服务）');
     BASE = `http://127.0.0.1:${PORT_B}`; cookie = '';
@@ -524,7 +670,7 @@ async function main() {
         await waitUp(BASE);
         const ob = (await get('/api/pub/batch/oldbatch01')).json;
         check(`老库第 ${round} 次启动：原来的批次还在，公开接口正常，${round === 1 ? '收件信息空着' : '补填的收件信息也还在'}`, ob.code === '柳溪1120' && ob.beneficiaries === '30' && ob.demand[0].qty === 3 &&
-          (round === 1 ? ob.recipient === null : ob.recipient.address === '某某镇示意服务点'), JSON.stringify(ob).slice(0, 200));
+          (round === 1 ? ob.recipient === null : ob.recipient.address === '某某镇示意服务点') && ob.kind === '日常' && ob.title === null, JSON.stringify(ob).slice(0, 200));
         if (round === 1) {
           await post('/api/center/login', { password: 'smoke-pass' });
           await post('/api/center/batch/1/recv', { name: '示意', phone: '13800000000', address: '某某镇示意服务点' });
@@ -534,7 +680,8 @@ async function main() {
     }
     const cdb = new DS(path.join(dataDirC, 'canteen.db'));
     const cols = cdb.prepare('PRAGMA table_info(batches)').all().map(c => c.name);
-    check('老库的批次表加上了收件三列，原来的列都在', ['recv_name', 'recv_phone', 'recv_address', 'slug', 'demand', 'published_at'].every(c => cols.includes(c)) && cdb.prepare('SELECT COUNT(*) n FROM batches').get().n === 1);
+    check('老库的批次表加上了收件三列和任务三列（日常 / 特殊、标题、缘由），原来的列都在', ['recv_name', 'recv_phone', 'recv_address', 'kind', 'title', 'story', 'slug', 'demand', 'published_at'].every(c => cols.includes(c)) && cdb.prepare('SELECT COUNT(*) n FROM batches').get().n === 1);
+    check('老库原来的批次算日常筹物', cdb.prepare('SELECT kind FROM batches').get().kind === '日常');
     cdb.close();
     BASE = BASE_A;
 

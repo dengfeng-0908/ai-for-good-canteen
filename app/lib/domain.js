@@ -83,15 +83,16 @@ function fmtQtyNoName(it) {
   return `${q} ${it.unit || ''}${it.spec ? `（${it.spec}）` : ''}`.replace(/\s+/g, ' ').trim();
 }
 
-// 品名对需求：互相包含就算，取最长的那个需求名
+// 品名对需求：同名最先；其次认捐的名字里含需求名（大米→米、花生油→油），取最长的需求名；
+// 最后才是需求名里含认捐的名字（蛋→鸡蛋）。所以需求里同时有「油」和「酱油」时，「油」不会被算到酱油上
 function matchDemand(name, demand) {
   if (!name) return null;
-  let best = null;
+  let best = null, bestRank = 0;
   demand.forEach((d, i) => {
     if (!d.name) return;
-    if (name.includes(d.name) || d.name.includes(name)) {
-      if (best == null || d.name.length > demand[best].name.length) best = i;
-    }
+    const rank = name === d.name ? 3 : name.includes(d.name) ? 2 : d.name.includes(name) ? 1 : 0;
+    if (!rank) return;
+    if (rank > bestRank || (rank === bestRank && rank === 2 && d.name.length > demand[best].name.length)) { best = i; bestRank = rank; }
   });
   return best;
 }
@@ -167,14 +168,15 @@ function parseSheet(text) {
 }
 
 // ---------- 状态 ----------
-function advance(db, actor, pkg, to) {
+// how：操作记录里「怎么来的」，默认「人填」；中心替志愿者标已取时写「中心代标」
+function advance(db, actor, pkg, to, how) {
   const cur = STEPS.indexOf(pkg.status);
   const nxt = STEPS.indexOf(to);
   if (nxt < 0) throw httpErr(400, '没有这个状态');
   if (nxt <= cur) throw httpErr(409, `包裹已经是「${pkg.status}」，状态只能往前走`);
   const at = db.now();
   db.run(`UPDATE packages SET status = ?, ${STEP_COL[to]} = ? WHERE id = ?`, to, at, pkg.id);
-  db.audit(actor, 'package', pkg.id, 'status', pkg.status, to);
+  db.audit(actor, 'package', pkg.id, 'status', pkg.status, to, how);
   pkg.status = to; pkg[STEP_COL[to]] = at;
   return at;
 }
@@ -283,13 +285,33 @@ function plainDate(s) {
   const m = /^\d{4}-(\d{1,2})-(\d{1,2})$/.exec(String(s).trim());
   return m ? `${+m[1]}月${+m[2]}日` : s;
 }
+// 特殊任务第一行写标题和缘由；日常的照旧写「某某食堂筹物」
 function noticeDraft(batch, canteen, baseUrl) {
   const demand = JSON.parse(batch.demand).map(d => `${d.name} ${d.qty} ${d.unit}`).join('、');
   const ben = batch.beneficiaries ? `受益长辈 ${batch.beneficiaries} 位，` : '';
   const time = [batch.arrive_window ? `建议寄达：${batch.arrive_window}。` : '', batch.deadline ? `接龙截止：${plainDate(batch.deadline)}。` : ''].join('');
-  return [`【${batch.code}】${canteen.name}筹物`, `${ben}需要：${demand}。`, time || null,
+  const first = batch.kind === '特殊' && batch.title
+    ? `【${batch.code}】${batch.title}${batch.story ? `——${batch.story}` : ''}`
+    : `【${batch.code}】${canteen.name}筹物`;
+  return [first, `${batch.kind === '特殊' ? canteen.name + '，' : ''}${ben}需要：${demand}。`, time || null,
     batch.recv_address ? `寄到：${recvLine(batch)}（志愿者取回后送到食堂）` : null,
-    `请在接龙表里填，或在本群接龙。寄出后点这个链接登记一下，包裹到没到、用在哪，都能在这里看到：${baseUrl}/b/${batch.slug}`].filter(Boolean).join('\n');
+    `点这个链接可以直接认捐，也可以照旧在接龙表里填、在本群接龙。寄出后在同一个链接登记一下，包裹到没到、用在哪，都能看到：${baseUrl}/b/${batch.slug}`].filter(Boolean).join('\n');
+}
+// 截止日期读成「2026-12-10」：中心页面上选的是这种；老数据里有「12月5日」这种，按筹集日期那年算。读不出来的当没写
+function deadlineDay(batch) {
+  const s = String(batch.deadline || '').trim();
+  let m;
+  if ((m = /^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?$/.exec(s))) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if ((m = /^(\d{1,2})\s*[-/月]\s*(\d{1,2})\s*日?$/.exec(s))) return `${String(batch.collect_date || '').slice(0, 4) || bjParts(new Date()).y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  return null;
+}
+// 还能不能在网上认捐：能就返回 null，不能就返回一句白话。截止日期当天还能认捐，第二天（北京时间）起关
+function pledgeClosed(batch, now = new Date()) {
+  if (batch.status !== '进行中') return '这一批已经结束了';
+  if (batch.pledge_status !== '进行中') return '这一批的接龙已经截止了';
+  const d = deadlineDay(batch);
+  if (d && fmtDay(now) > d) return `这一批 ${plainDate(d)} 已经截止了`;
+  return null;
 }
 // 到货清单（入库单）：一趟清点里这一批的包裹，只用核对过的实收；同名、同单位、同规格的加在一起
 function arrivalDraft(db, trip, batch, pkgs, baseUrl) {
@@ -375,5 +397,5 @@ function httpErr(status, msg) { const e = new Error(msg); e.status = status; ret
 module.exports = {
   STEPS, STEP_COL, REASONS, ANON, daysSince, fmtDay, fmtDate, fmtTime, parseArrival, parseQty, fmtQty, fmtQtyNoName, cnNum,
   matchDemand, parseTsv, parseSheet, looksLikeTable, advance, setFlag, flagsOf, tail4, isTailOnly,
-  summarize, publicPackage, displayName, stepDates, receiptText, noticeDraft, recvLine, arrivalDraft, summaryDraft, toCsv, pickupReminder, httpErr,
+  summarize, publicPackage, displayName, stepDates, receiptText, noticeDraft, deadlineDay, pledgeClosed, plainDate, recvLine, arrivalDraft, summaryDraft, toCsv, pickupReminder, httpErr,
 };

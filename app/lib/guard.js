@@ -16,6 +16,7 @@ function limits() {
     uploadPerIpHour: n('UPLOAD_PER_IP_HOUR', 20), // 捐赠人：同一 IP 每小时传几张
     uploadStaffPerHour: n('UPLOAD_STAFF_PER_HOUR', 120), // 中心、志愿者：同一 IP 每小时传几张
     dataMaxMb: n('DATA_MAX_MB', 1024), // 数据目录（数据库 + 照片）总大小上限
+    pledgePerIpHour: n('PLEDGE_PER_IP_HOUR', 15), // 捐赠人网上认捐：同一 IP 每小时几次
     loginMaxFails: n('LOGIN_MAX_FAILS', 5), // 中心密码同一 IP 连续输错几次就锁
     loginLockMin: n('LOGIN_LOCK_MIN', 15), // 锁几分钟
   };

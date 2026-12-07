@@ -1,7 +1,7 @@
 // 志愿者：专属链接，不用密码。大字，一页做完一件事；主操作吸底。
 // 先数后对：清点页拿不到登记的数量，填完提交时系统再比；对不上才展开原因。
 import { volunteer as api, photoUrl } from './api.js';
-import { icon, logo } from './icons.js';
+import { icon } from './icons.js';
 import { h, $, mount, toast, clearToast, guard, demoBar, compress, maskEditor, cardEditor, sheet, topbar, stickyBar, stepsBar, field, pickFile, pkgName } from './ui.js';
 
 const app = $('#app');
@@ -10,7 +10,7 @@ const UNITS = ['袋', '桶', '枚', '箱', '瓶', '盒', '包', '斤', '件'];
 let me = null;
 
 const show = (...kids) => { flushPick(); clearToast(); mount(app, ...kids); window.scrollTo(0, 0); };
-const page = (...kids) => h('main.page', {}, kids, h('p.foot-note', {}, '示意 demo · 数据全部是编的示意样例'));
+const page = (...kids) => h('main.page', {}, kids, h('p.foot-note', {}, '示意页面 · 数据全部是编的示意样例'));
 const goHome = () => guard(home);
 
 // 面单上有收件人姓名电话：先涂黑再上传（只存遮过的图）
@@ -21,23 +21,27 @@ async function maskInline(box, file, onUse, useText = '用这张') {
     h('div.toolbar', {}, h('button.btn.secondary.sm', { type: 'button', onclick: ed.undo }, '撤销一笔'), use));
 }
 
-// ---------- 首页 ----------
+// ---------- 首页（照样张 D2）：食堂名、问好、两个大块（该先做的那块实心绿），最底一行「有问题打中心电话」 ----------
+// 传取件短信放到「去驿站取件」页里，首页只留两件事
+const entry = (cls, ico, t, n, sub, subAlert, onclick) => h('button.big-entry', { type: 'button', class: cls, onclick },
+  h('span.be-top', {}, h('span.be-ico', {}, icon(ico, 32)), h('span.t', {}, t), h('span.be-sep', { 'aria-hidden': 'true' }), h('span.n', {}, n)),
+  h('span.s', { class: subAlert ? 'alert' : '' }, sub));
 async function home() {
-  me = await api.me();
-  const pu = me.toPick ? await api.pickups() : { groups: [] };
+  // 两样一起取，少等一轮
+  const [m, pu] = await Promise.all([api.me(), api.pickups()]);
+  me = m;
   const late = pu.groups.flatMap(g => g.items).filter(p => (p.days ?? 0) >= 3).length;
   const pickFirst = me.toPick > 0;
-  show(page(
-    h('div.hero-hi', {}, h('div.place', {}, logo(26), me.canteen), h('h1', {}, `${me.name}，您好`)),
-    h('button.big-entry', { type: 'button', class: pickFirst ? 'primary' : 'quiet', onclick: () => guard(pickups) }, icon('package', 28, 'entry-ico'),
-      h('span.txt', {}, h('span.t', {}, '去驿站取件'),
-        h('span.s', { class: late ? 'alert' : '' }, late ? `有 ${late} 件到了 3 天以上，请先取` : me.toPick ? '到驿站报取件码，取一件点一下' : '现在没有要取的件')),
-      h('span.n', {}, me.toPick)),
-    h('button.big-entry', { type: 'button', class: !pickFirst && me.toCount ? 'primary' : me.toCount ? 'strong' : 'quiet', onclick: () => guard(trip) }, icon('clipboard-check', 28, 'entry-ico'),
-      h('span.txt', {}, h('span.t', {}, '在食堂清点'), h('span.s', {}, me.toCount ? '这趟带回来的，和食堂一起拆' : '取到的件会出现在这里')),
-      h('span.n', {}, me.toCount)),
-    h('button.big-entry.minor', { type: 'button', onclick: () => guard(sms) }, icon('message-square-text', 28, 'entry-ico'),
-      h('span.txt', {}, h('span.t', {}, '传取件短信'), h('span.s', {}, '截屏传上来，自动记下取件码')))));
+  show(h('main.page.vol-home', {},
+    h('div.vh-place', {}, me.canteen),
+    h('h1', {}, `${me.name}，您好`),
+    entry(pickFirst ? 'primary' : 'quiet', 'package', '去驿站取件', me.toPick,
+      late ? `有 ${late} 件到了 3 天以上，请先取` : me.toPick ? '到驿站报取件码，取一件点一下' : '没有要取的件；收到取件短信点这里传', late, () => guard(pickups)),
+    entry(!pickFirst && me.toCount ? 'primary' : me.toCount ? '' : 'quiet', 'clipboard-check', '在食堂清点', me.toCount,
+      me.toCount ? '东西带到食堂了，拆开一起数' : '取到的件会出现在这里', false, () => guard(trip)),
+    // 中心电话：现在系统里没有记中心电话，只写一句话，不编号码
+    h('p.vh-call', {}, '有问题请联系中心'),
+    h('p.foot-note', {}, '示意页面 · 数据全部是编的示意样例')));
 }
 
 // ---------- 取件：点「取到了」就记下，4 秒内可以撤销 ----------
@@ -55,7 +59,8 @@ async function pickups() {
     return sec;
   });
   show(topbar({ title: '去驿站取件', sub: total ? `${total} 件，按取件点排好了` : null, back: goHome }),
-    page(total ? sections : h('div.empty', {}, h('span.empty-ico', {}, icon('soup', 30)), h('span.t', {}, '今天没有要取的件'), '收到新的取件短信，回首页点「传取件短信」记下来。'),
+    page(total ? sections : h('div.empty', {}, h('span.empty-ico', {}, icon('soup', 30)), h('span.t', {}, '今天没有要取的件'), '收到新的取件短信，点下面「传取件短信」记下来。'),
+      h('button.btn.outline.block', { type: 'button', onclick: () => guard(sms) }, icon('message-square-text', 24), '传取件短信'),
       h('button.btn.outline.block', { type: 'button', onclick: () => guard(extra) }, '＋ 补录单上没有的件')));
 }
 function pickCard(p, sec) {
@@ -99,7 +104,7 @@ async function notFound(p, label) {
 
 // ---------- 传取件短信 ----------
 async function sms() {
-  show(topbar({ title: '传取件短信', back: goHome }),
+  show(topbar({ title: '传取件短信', back: () => guard(pickups) }),
     page(stepsBar(1, 3, '选截图'),
       h('p.lead', {}, '截一张取件短信的图传上来，系统读出取件码和取件点，加进待取清单。'),
       h('button.drop', { type: 'button', onclick: () => pickFile(f => guard(() => smsMask(f))) }, '＋ 选取件短信截图', h('span.sub', {}, '从相册里选'))));

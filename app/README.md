@@ -18,13 +18,13 @@
 | `lib/domain.js` | 业务规则：状态只往前走、到站时间换算、接龙表解析、进度汇总、公开页字段白名单、回执和草稿 |
 | `lib/vision.js` | WorkBuddy 看图接口、提示词、把模型输出排成卡片并标出拿不准的字段 |
 | `lib/guard.js` | 公网保护：取客户端 IP、计次限流、中心登录锁定、按文件头认图片、数据目录占用、安全响应头 |
-| `public/donor.html` + `js/donor.js` | 捐赠人：批次进度页（首屏「寄到这里」、筹满的提示「暂时不需要再寄」和还缺同一样的别家批次）+ 登记 + 尾号找回 |
-| `public/volunteer.html` + `js/volunteer.js` | 志愿者（大字模式）：去驿站取件（点「取到了」就记，4 秒内可撤销）、传取件短信、在食堂清点（拍面单、拍物资、填实收一页做完；先数后对，页面拿不到登记数）、请食堂确认 |
-| `public/center.html` + `js/center.js` | 中心工作台：总览（待办卡片、各食堂累计）、发布新批次（含寄到哪）、批次（收件信息、出累计公示、物资进度与导入、全部包裹、认捐明细、本批待发消息）、待处理清单、核对、待发消息、志愿者链接；清单和全部包裹能下载表格。电脑上铺开，手机上宽表变卡片 |
+| `public/donor.html` + `js/donor.js` | 捐赠人：根网址是募捐广场（特殊任务在前、日常在后，每张卡一个「我来捐」，筹满或截止的收在底下）；「我来捐」弹层（选一样、填数量、称呼选填，认好了给收件信息）；批次进度页（上半部分是食堂卡和「本期需要的物资」，下面「寄到这里」、筹满的提示「暂时不需要再寄」和还缺同一样的别家批次）+ 登记 + 尾号找回 |
+| `public/volunteer.html` + `js/volunteer.js` | 志愿者（大字模式）：首页只有「去驿站取件」「在食堂清点」两个大块；去驿站取件（点「取到了」就记，4 秒内可撤销；传取件短信、补录单上没有的件也在这一页）、在食堂清点（拍面单、拍物资、填实收一页做完；先数后对，页面拿不到登记数）、请食堂确认 |
+| `public/center.html` + `js/center.js` | 中心工作台：总览（待办卡片、各食堂累计）、发布新批次（含寄到哪）、批次（收件信息、出累计公示、物资进度与导入、全部包裹、认捐明细、本批待发消息）、待处理清单（没人取、对不上 / 有问题、待认领，加上最近 30 天「处理过的」）、核对（志愿者忘了点「已取」时中心可以代标）、待发消息、志愿者链接；清单和全部包裹能下载表格。电脑上是左侧栏（总览右边还有「最近处理」），手机上侧栏收成顶部一行加菜单、宽表变卡片 |
 | `public/js/api.js` | 前端唯一的数据模块 |
 | `public/js/ui.js` | 页面小工具：底部弹层（代替浏览器自带的 confirm / prompt）、带撤销的提示条、照片压缩、手指涂抹遮挡、可原位改的识别卡片（读准的收成摘要，没读准的标橙展开） |
-| `public/js/icons.js` | 内联图标、顶栏标志（饭碗 + 爱心）、捐赠人首屏插图；不联网加载，都是装饰（`aria-hidden`） |
-| `public/js/fx.js` | 特效层（改自组员的特效层）：完成时一次暖色彩带、中心待办数滚动、进度条生长一次、首屏一轮小爱心、中心电脑端待办卡聚光。系统设了减少动态效果、无头浏览器（`navigator.webdriver`）、网址带 `?nofx=1` 时整层关掉；录演示用 `?fx=force` 绕过无头判断 |
+| `public/js/icons.js` | 内联图标、标志（饭碗 + 爱心）、柔色图标底托 `tile()`、物资按名字配图标 `itemIconName()`、认捐成功的大对勾；不联网加载，都是装饰（`aria-hidden`） |
+| `public/js/fx.js` | 特效层（改自组员的特效层）：完成时一次暖色彩带、中心待办数滚动、进度条生长一次、中心电脑端待办卡聚光。系统设了减少动态效果、无头浏览器（`navigator.webdriver`）、网址带 `?nofx=1` 时整层关掉；录演示用 `?fx=force` 绕过无头判断 |
 | `public/icons/` | 第三方图标的许可证全文 |
 | `public/demo/` | 演示用的示意在线表（照 s13）和群聊文字（照 s14） |
 | `smoke.js` | 冒烟测试 |
@@ -59,7 +59,7 @@ journalctl -u canteen-demo -n 50
 
 - **中心**：`<域名>/c/`，输入中心密码。
 - **志愿者**：中心在「志愿者」页填称呼和手机号，点「生成专属链接」，得到 `<域名>/v/<随机令牌>`。换人时再生成一次，这家食堂的旧链接作废。
-- **捐赠人**：中心发布新批次后，批次页上有 `<域名>/b/<批次随机码>`，既是进度页也是登记入口。
+- **捐赠人**：根网址 `<域名>/`（`/b`、`/b/` 也是）是募捐广场。中心发布新批次后，批次页上有 `<域名>/b/<批次随机码>`，既是进度页，也是认捐和登记入口。
 
 ## 看图模型（WorkBuddy）
 
@@ -96,6 +96,7 @@ node --disable-warning=ExperimentalWarning vision-eval.js s05 s08               
 | | 捐赠人：同一 IP 每小时最多传几张 | `UPLOAD_PER_IP_HOUR`（20） |
 | | 中心、志愿者：同一 IP 每小时最多传几张 | `UPLOAD_STAFF_PER_HOUR`（120） |
 | | 数据目录（数据库 + 照片）总大小上限，到了就拒收照片；中心总览上显示用了多少 | `DATA_MAX_MB`（1024） |
+| 乱填网上认捐 | 捐赠人：同一 IP 每小时最多认捐几次；乱填的由中心作废 | `PLEDGE_PER_IP_HOUR`（15） |
 | 猜中心密码 | 同一 IP 连续输错几次就锁；锁着的时候密码对了也进不去；登录成功清零 | `LOGIN_MAX_FAILS`（5）、`LOGIN_LOCK_MIN`（15 分钟） |
 | 被搜索引擎收录 | `/robots.txt` 全部禁止；所有响应带 `X-Robots-Tag: noindex, nofollow` | — |
 | 被别的网站嵌进去 | 所有响应带 `X-Frame-Options: DENY`、`Content-Security-Policy: frame-ancestors 'none'`、`X-Content-Type-Options: nosniff` | — |
@@ -106,9 +107,9 @@ node --disable-warning=ExperimentalWarning vision-eval.js s05 s08               
 
 ## 图标和插图出处
 
-- 图标：[Lucide](https://lucide.dev) v1.88.0（npm 包 `lucide-static` 里的 SVG 原样拷入），ISC 许可证（其中由 Feather 派生的图标另附 MIT），全文见 `public/icons/LICENSE-lucide.txt`。用到的：`map-pin`、`phone`、`heart-handshake`、`circle-check`、`heart`、`package`、`clipboard-check`、`message-square-text`、`alarm-clock`、`triangle-alert`、`package-search`、`file-check-2`、`soup`、`package-open`。
-- 首屏插图里的两位长辈：Google [Material Symbols](https://github.com/google/material-design-icons) 的 `elderly`、`elderly_woman`（Rounded、实心，取自官方仓库 `symbols/web/`），Apache-2.0，全文见 `public/icons/LICENSE-material-symbols.txt`；只改了填充色。
-- 顶栏标志和首屏插图的其余部分：Gemini 按本项目配色画的（12-07），本项目自有。
+- 图标：[Lucide](https://lucide.dev) v1.88.0（npm 包 `lucide-static` 里的 SVG 原样拷入），ISC 许可证（其中由 Feather 派生的图标另附 MIT），全文见 `public/icons/LICENSE-lucide.txt`。用到的：`map-pin`、`phone`、`heart-handshake`、`circle-check`、`heart`、`package`、`clipboard-check`、`message-square-text`、`alarm-clock`、`triangle-alert`、`package-search`、`file-check-2`、`soup`、`package-open`，第七轮加了 `wheat`、`droplet`、`egg`、`bottle-wine`、`house`、`calendar`、`chevron-left`、`chevron-right`、`user`、`plus`、`minus`、`check`、`clipboard-list`、`square-check`、`message-circle`、`users`、`gift`、`log-out`、`menu`、`truck`、`x`、`circle-alert`、`bowl-chopsticks`。食堂图标 `canteen` 是拿 `house` 的外框和叉勺线条拼的。
+- 标志（饭碗 + 爱心）：Gemini 按本项目配色画的（12-07），第七轮放进浅绿底托；认捐成功的大对勾是自己画的。本项目自有。
+- 第七轮照设计样张去掉了捐赠人批次页首屏插图，插图里用的 Material Symbols 和它的许可证文件一起删了。
 
 ## 冒烟测试
 
@@ -123,11 +124,13 @@ cd app && npm run smoke
 - 先数后对：志愿者的「待取件」「这趟带来的」接口在提交实收前不含登记数、认捐数（只给品名、单位、规格）；对不上时只告诉页面是第几项要选原因，不带登记的数。
 - 页面脚本能按 ES module 解析；页面里没有浏览器自带的 confirm / prompt / alert；三个页面都引入了 `fx.js`，`fx.js`、`icons.js` 里没有 `http://`、`https://`（不联网）。
 - 中心改包裹字段（改前改后进操作记录、重复运单号拦住、已取不能改取件码、清点过不能改登记物品）；没清点的「待认领」包裹认领到认捐；清除「有问题」要写原因。
+- 中心代标「已取走」：只有「待取」能标，没登录标不了，操作记录写「中心代标」，标完志愿者清点里有这件；「处理过的」里有认领、核对、清除、代标和志愿者取走满 3 天的件，没有手机号、取件码、尾号。
 - 收件信息：第一批默认用志愿者的称呼、电话和食堂地址，下一批带上上一批的；公开接口只多收件三项；中心改了，没发的筹物通知跟着改。
 - 到货清单（一趟清点的包裹都核对过才出，用实收数）、累计公示（只算核对过的；再点更新没发的那条）。
 - 导出表格：没登录拿不到；UTF-8 带 BOM；待领取是所有待取的、按到站天数倒序；以 `= + - @` 开头的格子加 `'`；没有手机号、取件码、收件人。
 - 筹满：登记照常成功；推荐别家只给食堂名、批次和还差多少。各食堂累计只算核对过的。
-- 老库：造一个没有收件三列的库，启动两次，列加上了、原来的批次还在。
+- 募捐广场和网上认捐：根网址打开广场、`/c/` 还是中心；广场接口没有称呼、收件信息、志愿者、取件码、运单号，特殊任务排最前，截止的收进底下；网上认捐马上算进进度；超过还差的回 409、带别家还缺同一样的批次；截止后不能认捐但能登记；按 IP 限次；中心作废后进度回落、操作记录有一条；导入表格和群聊的预览标出「可能和网上认捐重复」；特殊任务没标题、没截止日期不收，改标题后没发的筹物通知跟着改。
+- 老库：造一个没有收件三列、任务三列的库，启动两次，列加上了、原来的批次还在、算日常筹物。
 - 公网保护每一条：把限额调小（每小时识别 3 次、上传 3 张、单张 64KB、输错 3 次就锁），验证到了上限确实拦；再起一个服务（端口 3198）验证全站每天识别上限和存储上限。
 
 跑完删掉临时数据。

@@ -45,9 +45,17 @@ export function toast(msg, bad, { action, onAction, ms } = {}) {
   document.body.append(t); toastEl = t;
   toastTimer = setTimeout(() => { if (toastEl === t) clearToast(); }, ms || (bad ? 5000 : 2200));
 }
+// 等服务器超过 0.2 秒，页面顶上出一条细的加载条，让人知道点上了
+let busy = 0;
 export async function guard(fn, btn) {
   if (btn) btn.disabled = true;
-  try { return await fn(); } catch (e) { toast(e.message, true); return undefined; } finally { if (btn) btn.disabled = false; }
+  busy++;
+  const t = setTimeout(() => document.documentElement.classList.add('busy'), 200);
+  try { return await fn(); } catch (e) { toast(e.message, true); return undefined; } finally {
+    if (btn) btn.disabled = false;
+    clearTimeout(t);
+    if (--busy === 0) document.documentElement.classList.remove('busy');
+  }
 }
 
 // 示意标识：页面顶部一条细条
@@ -57,7 +65,8 @@ export function demoBar(text = '示意页面 · 数据全部是编的演示样�
 
 // ---------- 底部半屏弹层 ----------
 // sheet({ title, body, actions: [{ text, kind, value }] }) → 点了哪个按钮就返回它的 value；点遮罩或「取消」返回 null
-export function sheet({ title, text, body, actions }) {
+// focus: false 时不自动点进第一个输入框（手机上一打开就弹键盘会挡住选项）
+export function sheet({ title, text, body, actions, focus = true }) {
   return new Promise(resolve => {
     const close = v => { mask.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
     const onKey = e => { if (e.key === 'Escape') close(null); };
@@ -65,12 +74,32 @@ export function sheet({ title, text, body, actions }) {
       h('div.sheet', { role: 'dialog', 'aria-modal': 'true' },
         title ? h('h2', {}, title) : null,
         text ? h('p.muted', {}, text) : null,
-        body || null,
+        (typeof body === 'function' ? body(close) : body) || null,
         h('div.acts', {}, actions.map(a => h('button.btn', { type: 'button', class: [a.kind, 'block'].filter(Boolean).join(' '), onclick: () => close(typeof a.value === 'function' ? a.value() : a.value) }, a.text)))));
     document.body.append(mask);
     document.addEventListener('keydown', onKey);
-    const first = mask.querySelector('input, textarea'); if (first) first.focus();
+    const first = focus && mask.querySelector('input, textarea'); if (first) first.focus();
   });
+}
+// 长选项的选择框：框里和弹出的列表里每条都分两行（第一行是什么，第二行补充），选中只打勾不放大。
+// 手机系统自带的下拉会截断长字、把选中项放大，电脑上弹出的列表比框宽，所以长选项不用 <select>。
+// options: [{ value, title, sub, hot }]（hot：系统推荐的，第二行标绿）。返回的元素和 <select> 一样读写 .value
+export function picker({ title, options, value = '' }) {
+  let cur = String(value ?? '');
+  const btn = h('button.picker', { type: 'button', 'aria-haspopup': 'dialog' });
+  const two = o => [h('span.t', {}, o.title), o.sub ? h('span.s', { class: o.hot ? 'hot' : '' }, o.sub) : null];
+  const render = () => { const o = options.find(x => String(x.value) === cur) || options[0]; mount(btn, h('span.picker-txt', {}, two(o)), h('span.picker-arr', { 'aria-hidden': 'true' }, '▾')); };
+  Object.defineProperty(btn, 'value', { get: () => cur, set: v => { cur = String(v ?? ''); render(); } });
+  btn.addEventListener('click', async () => {
+    const v = await sheet({ title, body: close => h('div.pick-list', { role: 'listbox' }, options.map(o => {
+      const on = String(o.value) === cur;
+      return h('button.pick-row', { type: 'button', role: 'option', 'aria-selected': on ? 'true' : 'false', class: on ? 'on' : '', onclick: () => close(String(o.value)) },
+        h('span.picker-txt', {}, two(o)), on ? h('span.pick-ok', { 'aria-hidden': 'true' }, '✓') : null);
+    })), actions: [{ text: '取消', kind: 'secondary', value: null }] });
+    if (v != null && v !== cur) { btn.value = v; btn.dispatchEvent(new Event('change')); }
+  });
+  render();
+  return btn;
 }
 export const confirmSheet = (title, text, okText, kind) => sheet({ title, text, actions: [{ text: okText, kind, value: true }, { text: '取消', kind: 'secondary', value: false }] }).then(Boolean);
 
