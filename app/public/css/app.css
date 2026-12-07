@@ -784,3 +784,5 @@ body.wide .picker-txt .t { font-size: 15px; }
 /* 中心各页的大标题 */
 .shell .section-head h1 { font-size: 28px; font-weight: 800; }
 @media (max-width: 767px) { .shell .section-head h1 { font-size: 24px; } }
+/* 广场上的特殊任务卡：缘由只留一行（全文在批次页） */
+.task-card .task-story { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }

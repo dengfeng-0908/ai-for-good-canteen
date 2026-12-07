@@ -75,13 +75,14 @@ const linkCard = (cls, b, ...kids) => {
 const needRow = d => h('div.need-row', {}, tile(itemIconName(d.name), 'sm'), h('span.nm', {}, d.name),
   h('div.meter', { role: 'img', 'aria-label': `已认捐 ${d.pledged} / 需要 ${d.qty} ${d.unit}` }, h('i', { style: `width:${pctOf(d)}%` })),
   h('span.rt', { class: d.short > 0 ? '' : 'full' }, d.short > 0 ? `还差 ${d.short} ${d.unit}` : '已经够了'));
+// 首屏要同时看得到特殊任务和日常：卡上只列三样（还差的排前面），缘由只留一行，全的在批次页
 function specialCard(b, refresh) {
-  const shown = b.demand.slice(0, 4);
+  const shown = [...b.demand].sort((x, y) => (y.short > 0) - (x.short > 0)).slice(0, 3);
   return linkCard('task-card', b,
     h('span.pill.amber.task-kicker', {}, '特殊任务'),
     h('div', {}, h('div.task-title', {}, b.title), h('div.task-sub', {}, b.canteen)),
     b.story ? h('p.task-story', {}, b.story) : null,
-    h('div.need-rows', {}, shown.map(needRow), b.demand.length > shown.length ? h('div.need-more', {}, `还有 ${b.demand.length - shown.length} 样，点进去看`) : null),
+    h('div.need-rows', {}, shown.map(needRow), b.demand.length > shown.length ? h('div.need-more', {}, `另有 ${b.demand.length - shown.length} 样，点进去看`) : null),
     b.deadline ? h('div.task-dl', {}, icon('calendar', 18), `截止：${b.deadline}`) : null,
     h('button.btn.lg.block', { type: 'button', onclick: () => pledgeSheet(b.slug, b, refresh) }, '我来捐'));
 }

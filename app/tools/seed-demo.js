@@ -180,7 +180,7 @@ async function main() {
   const yl = await ensureCanteen({ name: '云岭村长辈食堂', short: '云岭', village: '云岭村', address: '某某县某某镇云岭村便民服务点（示意）' });
   const ylVol = await C.post('/api/center/volunteers', { canteenId: yl, name: '赵老师（示意）', phone: '13700000000' });
   const YV = VV(ylVol.link.split('/v/')[1]);
-  const yb = await C.post('/api/center/batches', { canteenId: yl, collectDate: '2026-11-20', deadline: '2026-11-25', beneficiaries: '28', demand: [{ name: '油', qty: 4, unit: '桶' }, { name: '米', qty: 4, unit: '袋' }] });
+  const yb = await C.post('/api/center/batches', { canteenId: yl, collectDate: '2026-11-20', beneficiaries: '28', demand: [{ name: '油', qty: 4, unit: '桶' }, { name: '米', qty: 4, unit: '袋' }] });
   const ys = yb.link.split('/b/')[1];
   for (const d of (await C.get('/api/center/drafts')).filter(x => x.kind === '筹物通知' && !x.sent_at && x.code === yb.code)) await C.post(`/api/center/draft/${d.id}/sent`, {});
   const shan = await register(ys, null, { packages: [
@@ -203,6 +203,8 @@ async function main() {
   // 云岭那批由网上认捐筹满（广场上收进「已经筹满」）
   await P.post(`/api/pub/batch/${ys}/pledge`, { demandIdx: 0, qty: 4, name: '山茶' });
   await P.post(`/api/pub/batch/${ys}/pledge`, { demandIdx: 1, qty: 4, name: '山茶' });
+  // 上个月办完的一批：认满以后补上过去的截止日期，免得占广场首屏（先补的话上面两笔认捐会被拒）
+  await C.post(`/api/center/batch/${yb.id}/meta`, { kind: '日常', deadline: '2026-11-25' });
   console.log(`  另加两家示意食堂：${qb.code}（缺鸡蛋），${yb.code}（2 个包裹已核对，出了到货清单，网上认捐筹满）`);
 
   // 松坪：特殊任务，截止日期按跑的这天往后 10 天（北京时间），广场上排最前
