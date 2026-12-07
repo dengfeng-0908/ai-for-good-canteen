@@ -10,7 +10,7 @@ const UNITS = ['袋', '桶', '枚', '箱', '瓶', '盒', '包', '斤', '件'];
 let me = null;
 
 const show = (...kids) => { flushPick(); clearToast(); mount(app, ...kids); window.scrollTo(0, 0); };
-const page = (...kids) => h('main.page', {}, kids, h('p.foot-note', {}, '示意 demo · 数据全部是编的示意样例'));
+const page = (...kids) => h('main.page', {}, kids, h('p.foot-note', {}, '示意页面 · 数据全部是编的示意样例'));
 const goHome = () => guard(home);
 
 // 面单上有收件人姓名电话：先涂黑再上传（只存遮过的图）
@@ -36,12 +36,12 @@ async function home() {
     h('div.vh-place', {}, me.canteen),
     h('h1', {}, `${me.name}，您好`),
     entry(pickFirst ? 'primary' : 'quiet', 'package', '去驿站取件', me.toPick,
-      late ? `有 ${late} 件到了 3 天以上，请先取` : me.toPick ? '到驿站报取件码，取一件点一下' : '现在没有要取的件', late, () => guard(pickups)),
+      late ? `有 ${late} 件到了 3 天以上，请先取` : me.toPick ? '到驿站报取件码，取一件点一下' : '没有要取的件；收到取件短信点这里传', late, () => guard(pickups)),
     entry(!pickFirst && me.toCount ? 'primary' : me.toCount ? '' : 'quiet', 'clipboard-check', '在食堂清点', me.toCount,
       me.toCount ? '东西带到食堂了，拆开一起数' : '取到的件会出现在这里', false, () => guard(trip)),
     // 中心电话：现在系统里没有记中心电话，只写一句话，不编号码
-    h('p.vh-call', {}, '有问题打中心电话'),
-    h('p.foot-note', {}, '示意 demo · 数据全部是编的示意样例')));
+    h('p.vh-call', {}, '有问题请联系中心'),
+    h('p.foot-note', {}, '示意页面 · 数据全部是编的示意样例')));
 }
 
 // ---------- 取件：点「取到了」就记下，4 秒内可以撤销 ----------

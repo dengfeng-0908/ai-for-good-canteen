@@ -61,7 +61,7 @@ async function login() {
   mount(app, h('main.page', {}, h('section.card.login-card', {},
     h('div.brand-name', {}, logo(40), '长辈食堂 · 中心'),
     field('中心密码', pw), h('button.btn.block', { type: 'button', onclick: go }, '登录'),
-    h('p.small.faint', {}, '示意 demo · 数据全部是编的示意样例'))));
+    h('p.small.faint', {}, '示意页面 · 数据全部是编的示意样例'))));
   pw.focus();
 }
 
@@ -69,7 +69,7 @@ async function login() {
 async function overview() {
   const [o, L, H] = await Promise.all([api.overview(), api.lists(), api.handled()]);
   const toVerify = o.batches.reduce((n, b) => n + b.counted - b.verified, 0);
-  const verifyBatch = o.batches.find(b => b.counted > b.verified);
+  const verifyBatches = o.batches.filter(b => b.counted > b.verified), verifyBatch = verifyBatches[0];
   const nMis = L.mismatch.filter(p => p.flags.includes('数量对不上')).length, nProb = L.mismatch.filter(p => p.flags.includes('有问题')).length;
   const oldest = L.noPickup[0];
   // 每张卡：柔色图标底托 + 大数字 + 名字 + 一行说明，点了去处理
@@ -84,13 +84,13 @@ async function overview() {
         h('section.todo-grid', {},
           todo('red', 'truck', '到站满 3 天没人取', L.noPickup.length, oldest ? `${oldest.pickup_place || '取件点'}最早一件已放 ${oldest.days} 天` : '已到站 3 天以上，还没人取', '#/lists/nopickup'),
           todo('amber', 'triangle-alert', '对不上 / 有问题', L.mismatch.length, [nMis ? `${nMis} 件数量对不上` : null, nProb ? `${nProb} 件驿站没找到或有问题` : null].filter(Boolean).join('，'), '#/lists/mismatch'),
-          todo('slate', 'package-search', '无主包裹待认领', L.unclaimed.length, '取件短信或驿站补录来的，还没对上登记', '#/lists/unclaimed'),
-          todo('green', 'clipboard-check', '已清点待核对', toVerify, '食堂已确认收到，核对后出回执', verifyBatch ? `#/batch/${verifyBatch.id}/packages/verify` : '#/')),
+          todo('slate', 'package-search', '无主包裹待认领', L.unclaimed.length, '没人登记的包裹，要对上是谁捐的', '#/lists/unclaimed'),
+          todo('green', 'clipboard-check', '已清点待核对', toVerify, verifyBatches.length > 1 ? `分在 ${verifyBatches.length} 批里，点了先看 ${verifyBatch.code}` : '食堂已确认收到，核对后出回执', verifyBatch ? `#/batch/${verifyBatch.id}/packages/verify` : '#/')),
         o.unassignedPackages ? h('div.note.warn', {}, `还有 ${o.unassignedPackages} 个包裹没定是哪一批，核对时会让您选。`) : null,
         o.batches.length ? h('section.card.flush', {},
           h('div.card-title', {}, h('h2', {}, '进行中的筹物批次'), h('span.sub', {}, `${o.batches.length} 批 · ${canteens} 家食堂`)),
           h('table.table.cards', {},
-            h('thead', {}, h('tr', {}, ['食堂 / 批次号', '物资（已认捐 / 需要）', '包裹进度', ''].map((t, i) => h('th', { class: i === 3 ? 'r' : '' }, t)))),
+            h('thead', {}, h('tr', {}, ['食堂 / 批次号', '物资（已认捐 / 需要）', '包裹进度（每步现在几件）', ''].map((t, i) => h('th', { class: i === 3 ? 'r' : '' }, t)))),
             h('tbody', {}, o.batches.map(b => {
               const issues = b.lists.noPickup + b.lists.mismatch + b.lists.unclaimed + b.pickedNotCounted;
               return clickRow(`#/batch/${b.id}`,
@@ -114,7 +114,7 @@ async function overview() {
     usageFooter(o.usage));
 }
 // 右栏「最近处理」（条目样式借样张 C2）：取「处理过的」最近 6 条，时间 + 一句话 + 右上角小胶囊，点了看这个包裹
-const RECENT_KIND = [[/^认领/, '认领', 'green'], [/^核对/, '核对', 'green'], [/^清除/, '清除', 'amber'], [/^(代标|取走)/, '取走', '']];
+const RECENT_KIND = [[/^认领/, '认领', 'green'], [/^核对/, '核对', 'green'], [/^清除/, '解决', 'amber'], [/^(代标|取走)/, '取走', '']];
 function recentCard(items) {
   const n = new Date(); const bj = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric' }).formatToParts(n);
   const today = `${+bj.find(x => x.type === 'month').value}-${+bj.find(x => x.type === 'day').value}`;
@@ -149,14 +149,14 @@ function canteenTotals(rows, batches = []) {
 // 一批里的包裹各在不同的步，所以不画成「整批走到了哪一步」，点之间的线也不填色
 function dots(b) {
   const parts = [['在路上', b.packages - b.waiting - b.picked], ['待取', b.waiting], ['已取', b.picked - b.counted], ['已清点', b.counted - b.verified], ['已核对', b.verified]];
-  return h('div.dots-wrap', {}, h('div.dots-total', {}, `共 ${b.packages} 件，每步现在有几件`),
+  return h('div.dots-wrap', {}, h('div.dots-total', {}, `共 ${b.packages} 件`),
     h('div.dots', { role: 'img', 'aria-label': parts.map(([t, n]) => `${t} ${n} 件`).join('，') },
       parts.map(([t, n]) => h('span.dot-step', { class: n ? 'has' : '' }, h('i'), t, h('b', {}, n)))));
 }
 function usageFooter(u) {
   const t = u.today;
   const hot = u.configured && (t.count >= u.perDay * 0.9 || t.public >= u.publicPerDay * 0.9);
-  return h('footer.sys-footer', {}, h('span', {}, '示意 demo · 数据全部是编的示意样例'),
+  return h('footer.sys-footer', {}, h('span', {}, '示意页面 · 数据全部是编的示意样例'),
     h('span', {}, u.configured ? h('span', { class: hot ? 'hot' : '', title: `WorkBuddy ${u.model}；到了上限就关掉识别、改成手动填写，第二天恢复` },
       `今日看图识别 ${t.count} / ${u.perDay} 次（捐赠人 ${t.public} / ${u.publicPerDay}，没读成 ${t.count - t.ok}）· 积分 ${t.credits}`) : '看图识别没配置，截图都要手动填写',
     ' · ', h('span', { class: u.diskMb >= u.diskMaxMb * 0.9 ? 'hot' : '' }, `存储 ${u.diskMb} / ${u.diskMaxMb} MB`)));
@@ -448,7 +448,7 @@ async function lists(tab) {
   let body;
   if (cur[0] === 'handled') body = H.items.length ? handledList(H.items) : empty('最近 30 天还没有处理过的', '认领、核对、清除「有问题」、标为已取走以后，会记在这里。');
   else body = cur[2].length ? h('div.stack', {}, cur[2].map({ nopickup: noPickupCard, mismatch: mismatchCard, unclaimed: unclaimedCard }[cur[0]])) : empty('这张清单是空的', '没有要处理的包裹。');
-  show(cur[0] === 'handled' ? '#/lists/handled' : '#/lists', head('待处理清单', '处理完的会移到「处理过的」里', dl ? dlBtn(api.exportUrl(dl[0]), dl[1]) : null),
+  show(cur[0] === 'handled' ? '#/lists/handled' : '#/lists', head(cur[0] === 'handled' ? '处理过的' : '待处理清单', cur[0] === 'handled' ? null : '处理完的会移到「处理过的」里', dl ? dlBtn(api.exportUrl(dl[0]), dl[1]) : null),
     h('nav.tabs', {}, T.map(([k, t, arr]) => h('a', { href: `#/lists/${k}`, class: k === cur[0] ? 'on' : '' }, t, cnt(arr.length, k !== 'handled')))),
     cur[0] === 'handled' ? h('p.small.muted', {}, `最近 ${H.days} 天，新的在前，最多 ${H.max} 条。点一行看这个包裹。`) : null,
     body);
@@ -467,7 +467,7 @@ function handledList(items) {
 }
 // 中心代标已取走：先弹确认；标完回到原来的页面，提示去「处理过的」里找
 async function markPicked(id, btn) {
-  if (!(await confirmSheet('标为已取走？', '志愿者忘了在手机上点、电话里说已经取了，中心可以替志愿者标。标了以后不再显示取件码，这件会出现在志愿者手机上的「在食堂清点」里；清点和实收还是由志愿者在食堂填。', '已取走'))) return;
+  if (!(await confirmSheet('标为已取走？', '志愿者已经取到、但忘了在手机上点「取到了」，中心可以替志愿者标。标了以后不再显示取件码，这件会出现在志愿者手机上的「在食堂清点」里；清点和实收还是由志愿者在食堂填。', '标为已取走'))) return;
   await guard(async () => {
     await api.markPicked(id);
     if (location.hash.startsWith('#/lists')) history.replaceState(null, '', '#/lists/nopickup'); // 卡片移走后还停在「没人取」
@@ -485,7 +485,7 @@ function noPickupCard(p) {
       : h('div.note.bad', {}, '这家食堂还没有志愿者，', h('a', { href: '#/people' }, '去生成专属链接')),
     p.reminder ? h('div.draft-text', {}, p.reminder) : null,
     h('div.row', {}, p.reminder ? h('button.btn.sm', { type: 'button', onclick: e => copy(p.reminder, e.currentTarget, '已复制，去微信发给志愿者') }, uiIcon('copy', 15), '复制提醒发微信') : null,
-      h('button.btn.secondary.sm', { type: 'button', onclick: e => markPicked(p.id, e.currentTarget) }, '已取走'),
+      h('button.btn.secondary.sm', { type: 'button', onclick: e => markPicked(p.id, e.currentTarget) }, '标为已取走'),
       h('span.small.muted', {}, '志愿者说已经取了、只是忘了点，就点这个')));
 }
 function mismatchCard(p) {
@@ -598,8 +598,8 @@ function recommend(top, sel) {
 }
 function pickedBox(id) {
   return h('section.card', {}, h('div.ico-title', {}, tile('truck', 'sm slate'), h('h2', {}, '志愿者已经取走了？')),
-    h('p.small.muted', {}, '志愿者忘了在手机上点「已取」、电话里说已经取了，中心可以替志愿者标。只标这一步，清点和实收还是由志愿者在食堂填。'),
-    h('div', {}, h('button.btn', { type: 'button', onclick: e => markPicked(id, e.currentTarget) }, '已取走')));
+    h('p.small.muted', {}, '志愿者已经取到、但忘了在手机上点「取到了」，中心可以替志愿者标。只标这一步，清点和实收还是由志愿者在食堂填。'),
+    h('div', {}, h('button.btn', { type: 'button', onclick: e => markPicked(id, e.currentTarget) }, '标为已取走')));
 }
 function claimBox(id, d, top) {
   const sel = pledgeSelect(d, '选一条认捐', null);

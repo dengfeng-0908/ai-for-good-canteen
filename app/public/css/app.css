@@ -786,3 +786,5 @@ body.wide .picker-txt .t { font-size: 15px; }
 @media (max-width: 767px) { .shell .section-head h1 { font-size: 24px; } }
 /* 广场上的特殊任务卡：缘由只留一行（全文在批次页） */
 .task-card .task-story { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+/* 广场卡片：右下角一行小字提示整张卡能点进这一批 */
+.task-dl .see-more { margin-left: auto; color: var(--ink-3); font-size: 14px; white-space: nowrap; }

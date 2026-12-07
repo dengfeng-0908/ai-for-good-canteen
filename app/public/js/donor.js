@@ -83,7 +83,7 @@ function specialCard(b, refresh) {
     h('div', {}, h('div.task-title', {}, b.title), h('div.task-sub', {}, b.canteen)),
     b.story ? h('p.task-story', {}, b.story) : null,
     h('div.need-rows', {}, shown.map(needRow), b.demand.length > shown.length ? h('div.need-more', {}, `另有 ${b.demand.length - shown.length} 样，点进去看`) : null),
-    b.deadline ? h('div.task-dl', {}, icon('calendar', 18), `截止：${b.deadline}`) : null,
+    h('div.task-dl', {}, b.deadline ? [icon('calendar', 18), `截止：${b.deadline}`] : null, h('span.see-more', {}, '看详情 ›')),
     h('button.btn.lg.block', { type: 'button', onclick: () => pledgeSheet(b.slug, b, refresh) }, '我来捐'));
 }
 function dailyCard(b, refresh) {
@@ -91,7 +91,7 @@ function dailyCard(b, refresh) {
   return linkCard('daily-card', b, tile('canteen', 'lg', 30),
     h('div', { style: 'min-width:0' }, h('div.dc-name', {}, b.canteen),
       h('div.need-pills', {}, s.slice(0, 3).map(d => h('span.pill.green', {}, `${d.name} 还差 ${d.short} ${d.unit}`)), s.length > 3 ? h('span.pill', {}, `等 ${s.length} 样`) : null),
-      b.deadline ? h('div.task-dl', {}, icon('calendar', 16), `截止：${b.deadline}`) : null),
+      h('div.task-dl', {}, b.deadline ? [icon('calendar', 16), `截止：${b.deadline}`] : null, h('span.see-more', {}, '看详情 ›'))),
     h('button.btn', { type: 'button', onclick: () => pledgeSheet(b.slug, b, refresh) }, '我来捐'));
 }
 async function plaza() {
@@ -101,7 +101,7 @@ async function plaza() {
   const refresh = () => guard(plaza);
   show(page(
     h('div.plaza-brand', {}, logo(48), '长辈食堂'),
-    h('header.plaza-head', {}, h('h1', {}, '这些长辈食堂正缺这些，', h('br'), '挑一样帮一把')),
+    h('header.plaza-head', {}, h('h1', {}, '村里的长辈食堂正缺这些，', h('br'), '挑一样帮一把')),
     special.map(b => specialCard(b, refresh)),
     daily.length ? h('h2.plaza-sec', {}, '日常筹物') : null,
     daily.map(b => dailyCard(b, refresh)),
@@ -111,8 +111,8 @@ async function plaza() {
         h('div.body.list', {}, d.done.map(b => h('a.done-row', { href: `/b/${b.slug}` },
           h('span', {}, h('b', {}, b.kind === '特殊' ? b.title : b.canteen), h('span.small.muted', {}, ` ${b.code}`)),
           h('span.small.muted', {}, b.state))))) : h('span'),
-      h('a.center-link', { href: '/c/' }, '我是中心')),
-    h('p.foot-note', {}, '示意 demo · 数据全部是编的示意样例')));
+      h('a.center-link', { href: '/c/' }, '中心工作人员入口')),
+    h('p.foot-note', {}, '示意页面 · 数据全部是编的示意样例')));
 }
 
 // ---------- 我来捐（照样张 B2）：底部弹层，选一样、填数量、留称呼（选填）；认好了给收件信息 ----------
@@ -129,7 +129,7 @@ function pledgeSheet(slug, b, done) {
   const minus = h('button.st-btn', { type: 'button', 'aria-label': '少一个', onclick: () => setQ(val() - 1) }, icon('minus', 22));
   const plus = h('button.st-btn', { type: 'button', 'aria-label': '多一个', onclick: () => setQ(val() + 1) }, icon('plus', 22));
   const name = h('input', { value: store.profile().name || '', maxlength: 20, placeholder: '怎么称呼您（可不填）', 'aria-label': '称呼，可不填' });
-  const ok = h('button.btn.lg.block', { type: 'button' }, '确认认捐');
+  const ok = h('button.btn.lg.block', { type: 'button' }, '确认认捐，看寄到哪');
   const val = () => Number(qty.value.trim());
   const setQ = n => { qty.value = String(Math.max(1, Math.min(cur.short, n || 1))); sync(); };
   const sync = () => {
@@ -154,7 +154,7 @@ function pledgeSheet(slug, b, done) {
         const r = await api.pledge(slug, cur.i, val(), name.value.trim());
         store.saveProfile({ ...store.profile(), name: name.value.trim() });
         const t = box.closest('.sheet').querySelector(':scope > h2'); if (t) t.remove();
-        mount(box, thanks(slug, r, () => { toRegister = true; close(); }));
+        mount(box, thanks(slug, r, () => { toRegister = true; close(); }, () => close()));
       } catch (e) {
         if (e.status !== 409) throw e;
         const ew = (e.data && e.data.elsewhere) || [];
@@ -171,12 +171,13 @@ function pledgeSheet(slug, b, done) {
   } }).then(() => (toRegister ? guard(register) : done && done()));
 }
 // 认好了：大对勾、收件信息、复制、去登记。在这一批的页面上就关掉弹层直接进登记；在广场上就去这一批的登记
-function thanks(slug, r, goRegister) {
+function thanks(slug, r, goRegister, closeSheet) {
   const rc = r.recipient;
   return [h('div.thanks', { 'data-celebrate': '' }, successMark(), h('h2', {}, '谢谢您！'), h('p.got', {}, `记下了：${r.item} ${r.qty} ${r.unit}`)),
     rc ? shipBox(rc, '请寄到', { tag: 'h3' }) : h('p.muted', {}, '收件地址中心还没填，请留意群里的筹物通知。'),
-    h('p.thanks-hint', {}, '寄出以后回来传一下快递截图，大家就知道到哪了'),
-    h('a.btn.lg.block', { href: `/b/${slug}#register`, onclick: e => { if (location.pathname === `/b/${slug}`) { e.preventDefault(); goRegister(); } } }, '我寄出了，去登记')];
+    h('p.thanks-hint', {}, '复制上面的地址去下单或寄件；寄出以后回来传一下快递截图，大家就知道到哪了'),
+    h('button.btn.lg.block', { type: 'button', onclick: closeSheet }, '知道了，去寄'),
+    h('a.btn.secondary.block', { href: `/b/${slug}#register`, onclick: e => { if (location.pathname === `/b/${slug}`) { e.preventDefault(); goRegister(); } } }, '已经寄出了？去登记')];
 }
 
 // 已经够了的那样：原位说一句；别的食堂还缺的话列出来
@@ -232,7 +233,7 @@ async function home() {
               d.otherUnits.length ? h('span.other', {}, '另有 ', d.otherUnits.map(o => `${o.qty ?? '?'} ${o.unit || ''}`).join('、'), `（待折算成${d.unit}）`) : null),
             full ? enough(d.name, ew) : null);
         })),
-        h('p.small.faint', {}, '按认捐算；「食堂已收到」是清点、核对过的数。'),
+        h('p.small.faint', {}, '进度条按大家认捐的数算；「食堂已收到」是食堂清点、中心核对过的数。'),
         canPledge ? h('button.btn.lg.block', { type: 'button', onclick: () => pledgeSheet(slug, b, () => guard(home)) }, '我来捐') : null),
       shipTo(b.recipient),
       h('div.stack.tight', {},
@@ -244,7 +245,7 @@ async function home() {
       others.length ? h('div.list', {}, others.map(p => pkgItem(p))) : h('div.empty', {}, h('span.empty-ico', {}, icon('package-open', 28)), h('span.t', {}, '还没有包裹'), '寄出以后点上面的按钮登记一下，这里就能看到。'),
       b.unclaimed.length ? [h('div.section-head', {}, h('h2', {}, `无主包裹（${b.unclaimed.length}）`), h('span.sub', {}, '还没找到寄件人，看到像您寄的，可联系群主认领')),
         h('div.list', {}, b.unclaimed.map(p => pkgItem(p)))] : null,
-      h('p.foot-note', {}, h('a', { href: '/' }, '看看别的食堂还缺什么'), ' · 示意 demo · 数据全部是编的示意样例')));
+      h('p.foot-note', {}, h('a', { href: '/' }, '看看别的食堂还缺什么'), ' · 示意页面 · 数据全部是编的示意样例')));
 }
 
 // ---------- 登记第 1 步：传截图、涂黑 ----------
@@ -267,7 +268,7 @@ async function register() {
     sync();
   };
   const pickBtn = h('button.drop', { type: 'button', onclick: () => pickFile(addFiles, { multiple: true }) }, '＋ 选择下单或物流截图', h('span.sub', {}, '可以一次选几张'));
-  const tip = h('p.note.warn', {}, '用手指在图上涂黑姓名、电话和门牌；已经遮住了就直接点下面的按钮。');
+  const tip = h('p.note.warn', {}, '用手指在图上涂黑姓名、电话和地址；已经遮好了就直接点「开始识别」。');
   const sync = () => {
     tip.classList.toggle('hidden', !shots.length);
     pickBtn.className = shots.length ? 'drop sm' : 'drop';
@@ -291,7 +292,7 @@ async function register() {
       h('p.lead', {}, '传下单截图或物流截图，系统读出快递和物品，您核对一下就好。'),
       tip, shotsBox, pickBtn,
       field('补充一句', note, { optional: true }),
-      h('p.foot-note', {}, '示意 demo · 请勿上传真实订单截图')),
+      h('p.foot-note', {}, '示意页面 · 请勿上传真实订单截图')),
     stickyBar(next));
   sync();
 }
@@ -335,7 +336,7 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
         h('label.check', {}, anon, h('span', {}, '匿名（进度页上显示「一位爱心人士」）')),
         field('手机尾号 4 位', tail, { optional: true }),
         h('p.small.muted', {}, '尾号用来换手机时找回回执，不会公开显示。')),
-      h('p.foot-note', {}, '示意 demo · 数据全部是编的示意样例')),
+      h('p.foot-note', {}, '示意页面 · 数据全部是编的示意样例')),
     stickyBar(ok));
 }
 
