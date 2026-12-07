@@ -21,6 +21,7 @@ if (!CENTER_PASSWORD || !SECRET) { console.error('缺环境变量 CENTER_PASSWOR
 
 const db = open(DATA_DIR, SECRET);
 const PUB = path.join(__dirname, 'public');
+const DOCS = path.join(__dirname, '..', 'docs');
 const { httpErr } = D;
 const J = s => JSON.parse(s || 'null');
 const rid = (n = 18) => crypto.randomBytes(n).toString('base64url');
@@ -31,7 +32,7 @@ if (!db.get('SELECT id FROM canteens LIMIT 1')) {
 }
 
 // ---------- 小工具 ----------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg' };
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { 'Cache-Control': 'no-store', ...headers });
   res.end(body);
@@ -874,7 +875,7 @@ on('GET', '/api/center/batch/:id', (req, { id }) => {
     batch: { ...b, demand: J(b.demand), canteen: cn.name, link: `${BASE_URL}/b/${b.slug}` },
     summary: s,
     pledges: db.all('SELECT * FROM pledges WHERE batch_id = ? AND deleted = 0 ORDER BY id', b.id).map(p => ({ ...p, uncertain: J(p.uncertain) })),
-    packages: db.all('SELECT * FROM packages WHERE batch_id = ? OR (batch_id IS NULL AND canteen_id = ?) ORDER BY id', b.id, b.canteen_id).map(p => staffPackage(p, true)),
+    packages: db.all('SELECT * FROM packages WHERE batch_id = ? OR (batch_id IS NULL AND canteen_id = ?) ORDER BY id', b.id, b.canteen_id).map(p => ({ ...staffPackage(p, true), normal: isNormal(p) })),
     drafts: db.all('SELECT * FROM drafts WHERE batch_id = ? ORDER BY id DESC', b.id).map(d => ({ ...d, to: draftTo(d) })),
   };
 });
@@ -1015,7 +1016,7 @@ on('GET', '/api/center/pkg/:id', (req, { id }) => {
 const AUDIT_LABEL = {
   status: '状态', courier: '快递公司', waybill: '运单号', pickup_code: '取件码', pickup_place: '取件点', arrival_text: '到站时间',
   arrival_at: '到站时间（推算）', arrival_source: '到站时间出自', dest: '送至', piece: '件数', items: '登记的物品',
-  registration_id: '对应的登记', pledge_id: '对应的认捐', batch_id: '所属批次', problem_note: '「有问题」的说明', mismatch_note: '「对不上」的说明',
+  registration_id: '对应的登记', pledge_id: '对应的认捐', batch_id: '所属批次', public_photos: '公开的照片', problem_note: '「有问题」的说明', mismatch_note: '「对不上」的说明',
 };
 function auditValue(field, v) {
   if (v == null || v === '') return '—';
@@ -1023,6 +1024,7 @@ function auditValue(field, v) {
   if (field === 'arrival_at') return D.fmtTime(v) || v;
   if (field === 'registration_id') { const r = db.get('SELECT * FROM registrations WHERE id = ?', +v); return r ? `${D.displayName(r)}（${D.fmtTime(r.created_at)} 登记）` : v; }
   if (field === 'pledge_id') { const x = db.get('SELECT donor_name, item, qty_raw FROM pledges WHERE id = ?', +v); return x ? `${x.donor_name || '？'} ${x.item || ''} ${x.qty_raw || ''}`.trim() : v; }
+  if (field === 'public_photos') { const n = J(v).length; return n ? `${n} 张` : '不公开'; }
   if (field === 'batch_id') { const b = db.get('SELECT code FROM batches WHERE id = ?', +v); return b ? b.code : v; }
   return v;
 }
@@ -1184,24 +1186,59 @@ on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
   const conclusion = str(body.conclusion, 300);
   const keep = !!body.keepMismatch;
   if (p.flag_mismatch && !keep && !conclusion) throw httpErr(400, '数量对不上的包裹，要么留在清单里，要么写一句结论');
+  return db.tx(() => verifyOne(a, p, { batchId, regId, pledgeId, pub, allowed, keep, conclusion }));
+});
+// 核对一件：定批次、登记、认捐，清掉标记，设照片公开，记核对，推进到「核对过」，写回执和到货清单。调用方开事务
+function verifyOne(a, p, { batchId, regId, pledgeId, pub, allowed, keep, conclusion }) {
+  if (batchId !== p.batch_id || p.batch_candidate) { db.run('UPDATE packages SET batch_id = ?, batch_candidate = 0 WHERE id = ?', batchId, p.id); db.audit(a, 'package', p.id, 'batch_id', p.batch_id, batchId); }
+  if (regId && regId !== p.registration_id) { db.run('UPDATE packages SET registration_id = ? WHERE id = ?', regId, p.id); db.audit(a, 'package', p.id, 'registration_id', p.registration_id, regId); }
+  if (pledgeId !== p.pledge_id) { db.run('UPDATE packages SET pledge_id = ? WHERE id = ?', pledgeId, p.id); db.audit(a, 'package', p.id, 'pledge_id', p.pledge_id, pledgeId); }
+  if (regId || pledgeId) D.setFlag(db, a, p, '待认领', false);
+  if (!keep) D.setFlag(db, a, p, '数量对不上', false, conclusion);
+  for (const ph of allowed) db.run('UPDATE photos SET is_public = ? WHERE id = ?', pub.includes(ph) ? 1 : 0, ph);
+  db.run('INSERT INTO verifications (package_id, by_name, at, batch_id, registration_id, pledge_id, public_photos, keep_mismatch, conclusion) VALUES (?,?,?,?,?,?,?,?,?)',
+    p.id, a.name, db.now(), batchId, regId, pledgeId, JSON.stringify(pub), keep ? 1 : 0, conclusion);
+  const fresh = pkgById(p.id);
+  D.advance(db, a, fresh, '核对过');
+  let receipt = null;
+  if (!fresh.flag_unclaimed && (fresh.registration_id || fresh.pledge_id)) {
+    receipt = D.receiptText(db, fresh, BASE_URL);
+    db.run('INSERT INTO drafts (batch_id, kind, ref, text, created_at) VALUES (?,?,?,?,?)', batchId, '回执', `package:${p.id}`, receipt, db.now());
+  }
+  return { ok: true, receipt, arrival: arrivalDrafts(p.id) };
+}
+// 正常件：清点完、食堂确认过，有人登记且登记写了物品，实收和登记一样，面单运单号没对不上，没有任何标记，批次已定
+function isNormal(p) {
+  if (p.status !== '已清点' || p.flag_unclaimed || p.flag_mismatch || p.flag_problem || p.batch_candidate || !p.batch_id || !p.registration_id || !J(p.items).length) return false;
+  const c = db.get('SELECT items, waybill_match FROM counts WHERE package_id = ?', p.id);
+  return !!c && c.waybill_match !== 0 && J(c.items).every(i => !i.mismatch);
+}
+// 正常件一次核对：只核对页面上列给人看过、现在仍是正常件的；照片没人逐张看过，一律先不公开，要公开进单个包裹勾
+on('POST', '/api/center/batch/:id/verify-normal', (req, { id }, body) => {
+  const a = needCenter(req);
+  const b = db.get('SELECT * FROM batches WHERE id = ?', +id); if (!b) throw httpErr(404, '没有这一批');
+  const ids = new Set((body.ids || []).map(Number));
+  const pk = db.all(`SELECT * FROM packages WHERE batch_id = ? AND status = '已清点' ORDER BY id`, b.id).filter(p => ids.has(p.id) && isNormal(p));
+  if (!pk.length) throw httpErr(409, '这些包裹已经核对过，或者有了新情况，刷新看看');
   return db.tx(() => {
-    if (batchId !== p.batch_id || p.batch_candidate) { db.run('UPDATE packages SET batch_id = ?, batch_candidate = 0 WHERE id = ?', batchId, p.id); db.audit(a, 'package', p.id, 'batch_id', p.batch_id, batchId); }
-    if (regId && regId !== p.registration_id) { db.run('UPDATE packages SET registration_id = ? WHERE id = ?', regId, p.id); db.audit(a, 'package', p.id, 'registration_id', p.registration_id, regId); }
-    if (pledgeId !== p.pledge_id) { db.run('UPDATE packages SET pledge_id = ? WHERE id = ?', pledgeId, p.id); db.audit(a, 'package', p.id, 'pledge_id', p.pledge_id, pledgeId); }
-    if (regId || pledgeId) D.setFlag(db, a, p, '待认领', false);
-    if (!keep) D.setFlag(db, a, p, '数量对不上', false, conclusion);
-    for (const ph of allowed) db.run('UPDATE photos SET is_public = ? WHERE id = ?', pub.includes(ph) ? 1 : 0, ph);
-    db.run('INSERT INTO verifications (package_id, by_name, at, batch_id, registration_id, pledge_id, public_photos, keep_mismatch, conclusion) VALUES (?,?,?,?,?,?,?,?,?)',
-      p.id, a.name, db.now(), batchId, regId, pledgeId, JSON.stringify(pub), keep ? 1 : 0, conclusion);
-    const fresh = pkgById(p.id);
-    D.advance(db, a, fresh, '核对过');
-    let receipt = null;
-    if (!fresh.flag_unclaimed && (fresh.registration_id || fresh.pledge_id)) {
-      receipt = D.receiptText(db, fresh, BASE_URL);
-      db.run('INSERT INTO drafts (batch_id, kind, ref, text, created_at) VALUES (?,?,?,?,?)', batchId, '回执', `package:${p.id}`, receipt, db.now());
-    }
-    return { ok: true, receipt, arrival: arrivalDrafts(p.id) };
+    const rs = pk.map(p => verifyOne(a, p, { batchId: b.id, regId: p.registration_id, pledgeId: p.pledge_id, pub: [], allowed: new Set(db.all(`SELECT id FROM photos WHERE package_id = ? AND kind IN ('goods','usage')`, p.id).map(x => x.id)), keep: false, conclusion: '正常件一次核对，实收和登记一致' }));
+    return { ok: true, verified: pk.length, skipped: ids.size - pk.length, receipts: rs.filter(r => r.receipt).length, arrival: rs.flatMap(r => r.arrival) };
   });
+});
+// 核对过的包裹改照片公开：补公开批量核对时没公开的，或者撤下照到人脸的
+on('POST', '/api/center/pkg/:id/photos', (req, { id }, body) => {
+  const a = needCenter(req);
+  const p = pkgById(id);
+  if (p.status !== '核对过') throw httpErr(409, '核对时一起选公开哪几张；核对过以后才在这里改');
+  const photos = db.all(`SELECT id, is_public FROM photos WHERE package_id = ? AND kind IN ('goods','usage') ORDER BY id`, p.id);
+  const pub = new Set((body.publicPhotoIds || []).map(Number));
+  const before = photos.filter(x => x.is_public).map(x => x.id), after = photos.filter(x => pub.has(x.id)).map(x => x.id);
+  if (before.join() === after.join()) return { ok: true, changed: false };
+  db.tx(() => {
+    for (const x of photos) db.run('UPDATE photos SET is_public = ? WHERE id = ?', pub.has(x.id) ? 1 : 0, x.id);
+    db.audit(a, 'package', p.id, 'public_photos', JSON.stringify(before), JSON.stringify(after));
+  });
+  return { ok: true, changed: true };
 });
 // 到货清单：这个包裹所在的那趟清点，包裹全都核对过了，就按批次各写一条（每趟每批只写一次）
 function arrivalDrafts(pkgId) {
@@ -1337,6 +1374,14 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/static/')) {
       const f = path.normalize(path.join(PUB, p.slice(8)));
       if (!f.startsWith(PUB + path.sep)) return send(res, 404, '');
+      return serveStatic(req, res, f);
+    }
+    // 使用说明、Pitch、测试记录的网页版：页面在 docs/site/（tools/build-docs.js 生成），配图在 docs/img/；别的文件不给
+    if (p.startsWith('/docs/')) {
+      const rel = p.slice(6) || 'pitch.html';
+      const base = /\.(jpg|png)$/.test(rel) ? DOCS : path.join(DOCS, 'site');
+      const f = path.normalize(path.join(base, rel));
+      if (!/\.(html|jpg|png)$/.test(rel) || !f.startsWith(base + path.sep)) return send(res, 404, '没有这个页面', { 'Content-Type': 'text/plain; charset=utf-8' });
       return serveStatic(req, res, f);
     }
     if (p === '/healthz') return json(res, 200, { ok: true });

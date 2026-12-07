@@ -1,0 +1,30 @@
+/* 使用说明、Pitch、测试记录的网页版（tools/build-docs.js 生成） */
+:root { --ink-1: #14181F; --ink-2: #4A5260; --line: #E3E7EC; --brand: #1A6A46; --brand-soft: #E6F2EB; --bg-page: #F2F4F7; }
+html { background: var(--bg-page); }
+body { margin: 0; max-width: none; padding: 0; color: var(--ink-1); background: var(--bg-page); font-size: 16px; line-height: 1.75;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; text-wrap: pretty; }
+.doc-nav { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; justify-content: space-between;
+  padding: 10px max(16px, calc(50vw - 420px)); background: #fff; border-bottom: 1px solid var(--line); font-size: 14px; }
+.doc-nav a { color: var(--ink-2); text-decoration: none; }
+.doc-nav span { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.doc-nav .brand { color: var(--brand); font-weight: 700; }
+.doc-nav span a:last-child { color: var(--brand); font-weight: 700; }
+main { max-width: 840px; margin: 20px auto 60px; padding: 28px clamp(18px, 5vw, 48px); background: #fff; border-radius: 16px; box-sizing: border-box; }
+h1 { font-size: 28px; line-height: 1.35; margin: 0 0 18px; }
+h2 { font-size: 21px; line-height: 1.4; margin: 32px 0 12px; }
+h2, h3 { scroll-margin-top: 90px; }
+h3 { font-size: 17px; margin: 26px 0 8px; }
+a { color: var(--brand); }
+img { max-width: 100%; height: auto; border-radius: 10px; vertical-align: top; margin: 4px 4px 4px 0; box-shadow: 0 0 0 1px var(--line); }
+p img[width] { max-width: calc(33% - 8px); }
+blockquote { margin: 0 0 16px; padding: 10px 16px; background: var(--brand-soft); border-radius: 10px; color: var(--ink-2); }
+blockquote p { margin: 4px 0; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
+table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 14px; line-height: 1.55; margin: 12px 0 18px; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; vertical-align: top; text-align: left; }
+th { background: #F6F8FA; white-space: nowrap; }
+code { font-size: .9em; background: #F3F5F7; padding: 1px 5px; border-radius: 5px; }
+pre { background: #F6F8FA; padding: 12px 14px; border-radius: 10px; overflow-x: auto; line-height: 1.6; }
+pre code { background: none; padding: 0; white-space: pre-wrap; }
+em { color: var(--ink-2); font-style: normal; font-size: 14px; }
+@media (max-width: 600px) { main { margin: 0; border-radius: 0; } h1 { font-size: 24px; } p img[width] { max-width: 100%; } }
