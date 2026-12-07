@@ -106,8 +106,8 @@ async function main() {
     await count(PK.s04, [{ name: '挂面', qty: 1, unit: '箱', spec: '每箱6斤', reason: '少了', reasonNote: '只到了一箱（示意）' }]);
     await count(PK.s07a, [{ name: '食用油', qty: 1, unit: '桶', spec: '5L' }]);
     await V.post('/api/vol/trip/confirm', { confirmerName: '厨房某某（示意）', dissent: {} });
-    // 第二趟：一袋面粉，没人登记，留在「待认领」
-    await count(PK.s06a, [{ name: '面粉', qty: 1, unit: '袋', spec: '10kg' }]);
+    // 第二趟：一桶油，没人登记，留在「待认领」（油是这一批要的东西：清点了、没核对，公示里不能算进去）
+    await count(PK.s06a, [{ name: '食用油', qty: 1, unit: '桶', spec: '5L' }]);
     await V.post('/api/vol/trip/confirm', { confirmerName: '厨房某某（示意）', dissent: {} });
 
     // 中心核对：有系统推荐的认捐就「用这条」；智能柜那件认领到一条油的认捐；花生油少一桶留在清单里跟进；挂面写结论
@@ -148,14 +148,13 @@ async function main() {
       rows.push({ id, code: (await C.get(`/api/center/batch/${p.batch_id}`)).batch.code, label: `${p.courier || '快递'}${p.waybill ? ` 尾号 ${p.tail}` : '（没有运单号）'}`,
         who: p.who || (pl ? `${pl.donor}（认捐）` : '没人登记'), reg: reg.length ? fmtList(reg) : '—', pledge: pl ? `${pl.donor} ${pl.item} ${pl.qty ?? ''} ${pl.unit || ''}`.trim() : '—',
         got: fmtList(got), diff: !got.length ? '—' : diffs.length ? diffs.join('；') : reg.length ? '一致' : '没有登记可比', why: why.join('；') || '—',
-        status: p.status, inPublic, got_items: got, batch_id: p.batch_id, reg_items: reg });
+        status: p.status, inPublic, unclaimed: p.flags.includes('待认领'), got_items: got, batch_id: p.batch_id, reg_items: reg });
     }
-    check('每一笔都能追到：谁寄的、登记了什么、实收多少、差在哪、为什么', rows.every(r => r.got !== '—' && r.who && r.status));
+    check('每一笔都清点过、能追到谁寄的（登记或认捐）；追不到的挂在「待认领」、不计入公示', rows.every(r => r.got !== '—' && (r.who !== '没人登记' || (r.unclaimed && !r.inPublic))), JSON.stringify(rows.map(r => [r.label, r.who, r.got])));
     check('差异都写了原因：清点时选了原因，核对时写了结论或留在清单里跟进', rows.filter(r => r.diff !== '一致' && r.diff !== '没有登记可比' && r.diff !== '—').every(r => r.why !== '—'));
-    check('没核对、待认领的包裹不计入公示', rows.filter(r => !r.inPublic).every(r => r.status !== '核对过'));
 
     // 累计公示里的数，和逐笔加总比
-    const pubChecks = [];
+    const pubChecks = [], notYet = [];
     for (const bid of [S.batchId, S.ylBatchId]) {
       const bd = await C.get(`/api/center/batch/${bid}`);
       const demand = bd.summary.lines.map(l => ({ name: l.name, qty: l.qty, unit: l.unit }));
@@ -172,6 +171,10 @@ async function main() {
           }
         } else {
           for (const r of p.items || []) { const i = demandOf(r.name, demand); if (i >= 0) pending[i].push(`${p.courier}${p.waybill ? ' 尾号 ' + p.tail : ''}（${p.status}，${fmt(r)}）`); }
+          // 清点了、还没核对的：记下属于需求品类的实收，下面查公示没把它算进去
+          if (p.status === '已清点') for (const g of (await C.get(`/api/center/pkg/${p.id}`)).count.items) {
+            const i = demandOf(g.name, demand); if (i >= 0 && g.unit === demand[i].unit) notYet.push({ code: bd.batch.code, i, label: `${p.courier}${p.waybill ? ' 尾号 ' + p.tail : ''} ${g.name} ${g.qty} ${g.unit}`, qty: Number(g.qty) });
+          }
         }
       }
       const draft = await C.post(`/api/center/batch/${bid}/summary-draft`);
@@ -191,9 +194,11 @@ async function main() {
           sum: [`${main} ${L.unit}`, ...others.map(([u, n]) => `${n} ${u}`)].join(' + '), seg: seg.replace(/^.*?(实收)/, '$1'), ok,
           where: [...short[i].map(s => '核对后少了：' + s), ...pending[i].map(s => '还没核对：' + s)].join('<br>') || '—' });
         check(`${bd.batch.code} ${L.name}：累计公示写的实收和逐笔加总一致`, ok, `${seg} / 逐笔 ${main} ${L.unit}`);
+        for (const x of notYet.filter(x => x.code === bd.batch.code && x.i === i)) Object.assign(x, { main, arrived: bd.summary.lines[i].arrived, inText: seg.includes(`实收 ${main + x.qty} ${L.unit}`) });
       });
       if (draft && draft.id == null) { /* 接口只回 ok */ }
     }
+    check('清点了、还没核对的件（属于需求品类）不算进公示：公示的实收只加核对过的', notYet.length > 0 && notYet.every(x => x.arrived === x.main && !x.inText), JSON.stringify(notYet));
 
     // ---------- 2. 合规扫描 ----------
     console.log('合规扫描');
@@ -244,7 +249,8 @@ async function main() {
       '在临时实例上用 `tools/seed-demo.js` 造和线上同一套示意数据，再照脚本里的示意剧本把柳溪1201 剩下的包裹取件、清点、核对。数据全部是编的示意样例；草稿里的链接指向那个临时实例，线上打不开。', '',
       `结果：${checks.length} 项检查，${failed.length ? `${failed.length} 项没通过` : '全部通过'}。`, '',
       '## 1. 抽 10 笔对账', '',
-      '机构的验收口径：抽 10 笔，公示数和实收数对得上；对不上的要能指出差在哪一笔。下表每一行是一个包裹，「计入公示」只算中心核对过的。', '',
+      '机构的验收口径：抽 10 笔，公示数和实收数对得上；对不上的要能指出差在哪一笔。这 10 笔是挑的，不是随机抽的：柳溪1201 照剧本走完的 8 件加云岭1120 的 2 件，有意覆盖一致、少了、没人登记后认领到认捐、留在待认领几种情况。下表每一行是一个包裹，「计入公示」只算中心核对过的。', '',
+      ...(notYet.length ? [`清点了、还没核对的：${notYet.map(x => `${x.code} ${x.label}`).join('；')}。它属于需求品类，但没算进下面的公示实收。`, ''] : []),
       '| 批次 | 包裹 | 谁寄的 | 登记的 | 关联的认捐 | 实收 | 差异 | 原因和处理 | 状态 | 计入公示 |', '|---|---|---|---|---|---|---|---|---|---|',
       ...rows.map(r => `| ${[r.code, r.label, r.who, r.reg, r.pledge, r.got, r.diff, r.why, r.status, r.inPublic ? '计入' : '不计入'].map(esc).join(' | ')} |`), '',
       '累计公示里写的数，和上面逐笔加总（只加核对过的）比：', '',

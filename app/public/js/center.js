@@ -411,15 +411,15 @@ function pkgTab(id, list, filter) {
 // 正常件一次核对：列出是哪几件、登记和实收各是多少，让人扫一眼再点；照片没逐张看过，先不公开
 function bulkBox(id, normal) {
   const go = e => guard(async () => {
-    if (!(await confirmSheet(`一次核对这 ${normal.length} 件？`, '核对后实收数出现在公开进度页，回执一起写好。照片先不公开，要公开的点进包裹勾选。', '确认核对'))) return;
+    if (!(await confirmSheet(`一次核对这 ${normal.length} 件？`, '核对后实收数出现在公开进度页，回执草稿放进「待发消息」。照片先不公开，要公开的核对后点进包裹勾选。', '确认核对'))) return;
     const r = await api.verifyNormal(id, normal.map(p => p.id));
     await route();
     toast([`已核对 ${r.verified} 件，回执写好了 ${r.receipts} 份`, r.arrival.length ? '到货清单也写好了' : null, r.skipped ? `${r.skipped} 件有了新情况，没一起核对` : null].filter(Boolean).join('；'));
   }, e.currentTarget);
   return h('section.card.bulk', {},
     h('div.ico-title', {}, tile('clipboard-check', 'sm'), h('h2', {}, `对得上的正常件 ${normal.length} 件`)),
-    h('p.small.muted', {}, '有人登记，食堂清点的数和登记的一样，没有任何标记。可以一次核对完。'),
-    h('ul.bulk-list', {}, normal.map(p => h('li', {}, h('b', {}, pkgName(p)), h('span', {}, p.who || '—'), h('span', {}, (p.items || []).map(itemText).join('、'))))),
+    h('p.small.muted', {}, '有人登记，食堂清点的数和登记的一样，没有任何标记。每件列了登记和实收，扫一眼再一次核对完。'),
+    h('ul.bulk-list', {}, normal.map(p => h('li', {}, h('b', {}, pkgName(p)), h('span', {}, p.who || '—'), h('span', {}, `登记 ${(p.items || []).map(itemText).join('、')} → 实收 ${(p.counted || []).map(itemText).join('、')}`)))),
     h('div.bulk-go', {}, h('button.btn', { type: 'button', onclick: go }, `一次核对这 ${normal.length} 件`),
       h('span.small.muted', {}, '照片先不公开；数量不一样、有标记、没人登记的件不在这里，还是一件一件看。')));
 }

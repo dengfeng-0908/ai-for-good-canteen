@@ -21,8 +21,8 @@ for (const [file, title] of PAGES) {
   const src = path.join(DOCS, file);
   let html = execFileSync('pandoc', [src, '-f', 'gfm', '-t', 'html5', '-s', '--metadata', `pagetitle=${title} · 长辈食堂物资登记与对账`, '-c', '/static/css/docs.css'], { encoding: 'utf8' });
   const dir = path.dirname(file);
-  // 站内链接：转成网页的几份改指 .html，其余 Markdown 指 GitHub；示意图指演示站自带的副本
-  html = html.replace(/href="([^":#]+\.md)(#[^"]*)?"/g, (m, target, hash = '') => {
+  // 站内链接：转成网页的几份改指 .html，其余 Markdown 和原始记录（.txt、.json，演示站不给）指 GitHub；示意图指演示站自带的副本
+  html = html.replace(/href="([^":#]+\.(?:md|txt|json))(#[^"]*)?"/g, (m, target, hash = '') => {
     const rel = path.posix.normalize(path.posix.join(dir, target));
     return built.has(rel) ? `href="${target.replace(/\.md$/, '.html')}${hash}"` : `href="${GH}docs/${rel}${hash}"`;
   });
