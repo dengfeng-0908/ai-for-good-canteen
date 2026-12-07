@@ -58,7 +58,7 @@ AI 负责省去抄写和翻图，关键事实和决定全部留给人：
 
 **建议配图**：[03_donor_confirm_card.jpg](img/03_donor_confirm_card.jpg)（标橙核对卡）、[10_volunteer_count_items.jpg](img/10_volunteer_count_items.jpg)（实收空框）、[15_center_pkg_verify.jpg](img/15_center_pkg_verify.jpg)（左右对照与「用这条」）。
 
-![核对识别出来的包裹信息](img/03_donor_confirm_card.jpg)
+<img src="img/03_donor_confirm_card.jpg" alt="核对识别出来的包裹信息" width="390">
 *界面截图，数据为示意（演示时故意标了 2 处「没读准」橙框）。*
 
 ---
@@ -75,7 +75,7 @@ AI 负责省去抄写和翻图，关键事实和决定全部留给人：
 
 **建议配图**：[30_donor_plaza.jpg](img/30_donor_plaza.jpg)（募捐广场）、[31_donor_pledge_sheet.jpg](img/31_donor_pledge_sheet.jpg)（我来捐弹层）、[22_donor_need_enough.jpg](img/22_donor_need_enough.jpg)（筹满推荐）、[04_donor_mine_receipt.jpg](img/04_donor_mine_receipt.jpg)（回执）。
 
-![筹满提示与推荐其他缺货食堂](img/22_donor_need_enough.jpg)
+<img src="img/22_donor_need_enough.jpg" alt="筹满提示与推荐其他缺货食堂" width="358">
 *界面截图，数据为示意。*
 
 ---
@@ -107,7 +107,7 @@ AI 负责省去抄写和翻图，关键事实和决定全部留给人：
 
 **建议配图**：[05_volunteer_home.jpg](img/05_volunteer_home.jpg)（志愿者首页）、[06_volunteer_pickup_list.jpg](img/06_volunteer_pickup_list.jpg)（大字取件清单）、[07_volunteer_sms_card.jpg](img/07_volunteer_sms_card.jpg)（取件页传短信）、[11_volunteer_handoff.jpg](img/11_volunteer_handoff.jpg)（请食堂确认）。
 
-![去驿站取件](img/06_volunteer_pickup_list.jpg)
+<img src="img/06_volunteer_pickup_list.jpg" alt="去驿站取件" width="390">
 *界面截图，数据为示意。*
 
 ---
