@@ -59,8 +59,10 @@ export async function guard(fn, btn) {
 }
 
 // 示意标识：页面顶部一条细条
+// 末尾带「换个身份看看」去 /try：评委只拿到一个网址，从哪一页都能换到别的身份
 export function demoBar(text = '示意页面 · 数据全部是编的演示样例') {
-  document.body.prepend(h('div.demo-bar', {}, text));
+  const link = location.pathname === '/try' ? null : [' · ', h('a', { href: '/try' }, '换个身份看看 ›')];
+  document.body.prepend(h('div.demo-bar', {}, text, link));
 }
 
 // ---------- 底部半屏弹层 ----------

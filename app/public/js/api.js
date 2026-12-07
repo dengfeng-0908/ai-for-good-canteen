@@ -31,6 +31,8 @@ export const donor = {
   recover: (slug, tail) => post(`/api/pub/batch/${enc(slug)}/recover`, { tail }),
   elsewhere: slug => get(`/api/pub/batch/${enc(slug)}/elsewhere`),
   plaza: () => get('/api/pub/plaza'),
+  tryEntry: () => get('/api/pub/try'),
+  tryCenter: () => post('/api/pub/try/center'),
   pledge: (slug, demandIdx, qty, name) => post(`/api/pub/batch/${enc(slug)}/pledge`, { demandIdx, qty, name }),
 };
 

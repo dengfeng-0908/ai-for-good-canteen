@@ -120,7 +120,7 @@ async function main() {
   for (const port of [PORT, PORT_B, WB_PORT, PORT_C]) await portFree(port);
   await new Promise(r => wb.listen(WB_PORT, '127.0.0.1', r));
   // 服务 A：走主流程。限额调小，方便验证到了上限会拦
-  const srv = startServer(PORT, dataDir, { VISION_TIMEOUT_MS: '1500', RECOG_PER_IP_HOUR: '3', UPLOAD_PER_IP_HOUR: '3', PHOTO_MAX_KB: '64', LOGIN_MAX_FAILS: '3', LOGIN_LOCK_MIN: '15', PLEDGE_PER_IP_HOUR: '4' });
+  const srv = startServer(PORT, dataDir, { DEMO_TRY: '1', VISION_TIMEOUT_MS: '1500', RECOG_PER_IP_HOUR: '3', UPLOAD_PER_IP_HOUR: '3', PHOTO_MAX_KB: '64', LOGIN_MAX_FAILS: '3', LOGIN_LOCK_MIN: '15', PLEDGE_PER_IP_HOUR: '4' });
   let srvB = null;
   try {
     await waitUp(BASE_A);
@@ -651,6 +651,9 @@ async function main() {
     cookie = '';
     const regB = (await post(`/api/pub/batch/${slugB}/register`, { photoIds: [], card: { packages: [S05[0]], items: [] }, name: '示意', tail: '' })).json;
     check('识别关了、照片传不上，手动填写照样能登记', regB.packages.length === 1);
+    check('没开体验入口：/api/pub/try 只说没开', (await get('/api/pub/try')).json.on === false);
+    await post('/api/pub/try/center', {}, { expect: 404 });
+    check('没开体验入口：不用密码进中心的接口不存在', true);
     BASE = BASE_A;
 
     // 服务 C：老库（批次表没有收件三列）自动加列，原有数据还在
@@ -684,6 +687,19 @@ async function main() {
     check('老库原来的批次算日常筹物', cdb.prepare('SELECT kind FROM batches').get().kind === '日常');
     cdb.close();
     BASE = BASE_A;
+
+    console.log('体验入口（演示版开着）和查重');
+    cookie = '';
+    const tr = (await get('/api/pub/try')).json;
+    check('体验入口给出一位志愿者的链接，链接能用', tr.on && tr.volunteer && /^\/v\/[\w-]+$/.test(tr.volunteer.path) && (await get('/api/vol/me', { token: tr.volunteer.path.slice(3) })).status === 200, JSON.stringify(tr));
+    await get('/api/center/overview', { expect: 401 });
+    await post('/api/pub/try/center', {});
+    check('体验入口：不用密码进中心', (await get('/api/center/overview')).status === 200);
+    cookie = '';
+    const again = (await post(`/api/pub/batch/${slug}/register`, { photoIds: [], card: { packages: [{ ...S05[0], waybill: '4320587963420' }], items: [] }, name: '示意', tail: '' }, { ip: '198.51.100.60' })).json;
+    check('同一驿站同一取件码、运单号不一样：算新包裹进「待取」，不并进已取的旧包裹', again.packages.length === 1 && again.packages[0].id !== pA.id && again.packages[0].status === '待取', JSON.stringify(again.packages));
+    const same = (await post(`/api/pub/batch/${slug}/register`, { photoIds: [], card: { packages: [{ ...S05[0], waybill: null }], items: [] }, name: '示意', tail: '' }, { ip: '198.51.100.61' })).json;
+    check('只有取件码和取件点、没写运单号：照旧认成同一个包裹', same.packages[0].id === pA.id, JSON.stringify(same.packages));
 
     console.log('其他硬规矩');
     const { DatabaseSync } = require('node:sqlite');

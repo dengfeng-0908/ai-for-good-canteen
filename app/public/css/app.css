@@ -788,3 +788,12 @@ body.wide .picker-txt .t { font-size: 15px; }
 .task-card .task-story { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 /* 广场卡片：右下角一行小字提示整张卡能点进这一批 */
 .task-dl .see-more { margin-left: auto; color: var(--ink-3); font-size: 14px; white-space: nowrap; }
+
+/* 演示用的选身份页（/try）和示意横幅里的「换个身份看看」 */
+.demo-bar a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.try-sub { margin-top: 10px; color: var(--ink-2); font-size: 16px; line-height: 1.6; font-weight: 400; }
+.try-card { display: grid; grid-template-columns: 56px 1fr 22px; gap: 14px; align-items: center; padding: 18px 16px; color: inherit; text-decoration: none; }
+.try-card .ico-tile { width: 56px; height: 56px; border-radius: 16px; }
+.try-card .dc-name { font-size: 18px; font-weight: 800; line-height: 1.3; }
+.try-desc { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.5; }
+.try-card > svg { color: var(--ink-3); }

@@ -15,6 +15,8 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data
 const BASE_URL = (process.env.PUBLIC_BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/$/, '');
 const CENTER_PASSWORD = process.env.CENTER_PASSWORD || '';
 const SECRET = process.env.DATA_SECRET || '';
+// 演示用的体验入口（/try）：给评委一页选身份，志愿者给一条示意链接、中心不用密码直接进。正式部署不开
+const DEMO_TRY = process.env.DEMO_TRY === '1';
 if (!CENTER_PASSWORD || !SECRET) { console.error('缺环境变量 CENTER_PASSWORD 或 DATA_SECRET'); process.exit(1); }
 
 const db = open(DATA_DIR, SECRET);
@@ -152,7 +154,12 @@ function findSame(canteenId, w, code, place, courier) {
     const hit = db.all('SELECT * FROM packages WHERE canteen_id = ? AND waybill IS NOT NULL', canteenId).find(p => sameWaybill(p, w, courier));
     if (hit) return hit;
   }
-  if (code && place) return db.get('SELECT * FROM packages WHERE canteen_id = ? AND pickup_code = ? AND pickup_place = ?', canteenId, code, place);
+  if (code && place) {
+    const p = db.get('SELECT * FROM packages WHERE canteen_id = ? AND pickup_code = ? AND pickup_place = ?', canteenId, code, place);
+    // 两边都有运单号、又对不上，就是两件：驿站过些天会重用同一个取件码
+    if (p && w && p.waybill && !sameWaybill(p, w, courier)) return null;
+    return p;
+  }
   return null;
 }
 function openBatchFor(canteenId) {
@@ -636,10 +643,25 @@ on('POST', '/api/center/login', (req, params, body) => {
     throw httpErr(401, '密码不对');
   }
   G.loginOk(ip);
+  return { ok: true, _cookie: newSession('中心') };
+});
+function newSession(name) {
   const t = rid(24);
   db.run('INSERT INTO sessions (token, created_at) VALUES (?,?)', t, db.now());
-  db.audit({ role: '中心', name: '中心' }, 'session', null, 'login', null, null);
-  return { ok: true, _cookie: `cs=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${BASE_URL.startsWith('https:') ? '; Secure' : ''}` };
+  db.audit({ role: '中心', name }, 'session', null, 'login', null, null);
+  return `cs=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${BASE_URL.startsWith('https:') ? '; Secure' : ''}`;
+}
+// 体验入口：没开时只说没开
+on('GET', '/api/pub/try', () => {
+  if (!DEMO_TRY) return { on: false };
+  const v = db.get(`SELECT p.token, c.name AS canteen FROM people p JOIN canteens c ON c.id = p.canteen_id
+    WHERE p.role = 'volunteer' AND p.revoked = 0 ORDER BY p.canteen_id, p.id LIMIT 1`);
+  return { on: true, volunteer: v ? { canteen: v.canteen, path: `/v/${v.token}` } : null };
+});
+on('POST', '/api/pub/try/center', req => {
+  if (!DEMO_TRY) throw httpErr(404, '没有这个接口');
+  rateLimit(req, 'try-center', 30);
+  return { ok: true, _cookie: newSession('中心（体验入口）') };
 });
 on('POST', '/api/center/logout', req => { const t = cookies(req).cs; if (t) db.run('DELETE FROM sessions WHERE token = ?', t); return { ok: true, _cookie: 'cs=; Path=/; Max-Age=0' }; });
 on('GET', '/api/center/me', req => {
@@ -1283,6 +1305,7 @@ function page(urlPath) {
   if (urlPath === '/c' || urlPath.startsWith('/c/')) return 'center.html';
   if (urlPath === '/' || urlPath === '/b' || /^\/b\/[\w-]*$/.test(urlPath)) return 'donor.html';
   if (/^\/v\/[\w-]+$/.test(urlPath)) return 'volunteer.html';
+  if (urlPath === '/try') return 'donor.html';
   return null;
 }
 

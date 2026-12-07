@@ -17,7 +17,7 @@ const store = {
   profile: () => JSON.parse(localStorage.getItem(PROFILE) || '{}'),
   saveProfile: p => localStorage.setItem(PROFILE, JSON.stringify(p)),
 };
-demoBar('示意页面 · 需求和包裹都是编的演示样例，请勿上传真实截图');
+demoBar('示意页面 · 请勿上传真实截图');
 const show = (...kids) => { clearToast(); mount(app, ...kids); window.scrollTo(0, 0); };
 const page = (...kids) => h('main.page', {}, kids);
 
@@ -340,6 +340,24 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
     stickyBar(ok));
 }
 
-// 根网址（/、/b、/b/）是广场；/b/<批次> 是这一批。认捐成功页的「去登记」带 #register 过来
-if (!slug) guard(plaza);
+// 演示用：选个身份看看（/try）。评委只拿到一个网址，从这里进三种人的页面；正式使用时各走各的入口
+async function tryPage() {
+  const d = await api.tryEntry();
+  document.title = '选个身份看看（示意）';
+  const role = (ico, cls, name, desc, attrs) => h('a.card.try-card', attrs, tile(ico, `lg ${cls}`, 30),
+    h('div', { style: 'min-width:0' }, h('div.dc-name', {}, name), h('p.try-desc', {}, desc)), icon('chevron-right', 22));
+  const enterCenter = e => { e.preventDefault(); guard(async () => { await api.tryCenter(); location.href = '/c/'; }, e.currentTarget); };
+  show(page(
+    h('div.plaza-brand', {}, logo(48), '长辈食堂'),
+    h('header.plaza-head', {}, h('h1', {}, '选个身份看看'), h('p.try-sub', {}, '三种人看到的页面不一样。正式使用时各走各的入口，这一页只在演示版里有。')),
+    role('heart-handshake', '', '我是捐赠人', '看各家食堂缺什么、认捐；寄出以后登记包裹、看进度', { href: '/' }),
+    d.on && d.volunteer ? role('truck', 'amber', '我是志愿者', `${d.volunteer.canteen}：去驿站取件，带到食堂拆开清点。正式使用时是中心私下发给志愿者的链接`, { href: d.volunteer.path }) : null,
+    role('clipboard-check', 'slate', '我是中心工作人员', d.on ? '发布批次、导入接龙、核对包裹。正式使用要输密码，演示版点了直接进' : '发布批次、导入接龙、核对包裹（要输中心密码）',
+      { href: '/c/', onclick: d.on ? enterCenter : null }),
+    h('p.foot-note', {}, '示意页面 · 数据全部是编的示意样例')));
+}
+
+// 根网址（/、/b、/b/）是广场；/b/<批次> 是这一批；/try 是演示用的选身份页。认捐成功页的「去登记」带 #register 过来
+if (location.pathname === '/try') guard(tryPage);
+else if (!slug) guard(plaza);
 else guard(async () => { if (location.hash === '#register') { history.replaceState(null, '', location.pathname); await register(); } else await home(); });
