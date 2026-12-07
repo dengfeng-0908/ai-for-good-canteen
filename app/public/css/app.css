@@ -492,8 +492,10 @@ body { text-wrap: pretty; }
 /* 首屏插图：贴右下角，只是装饰；受益长辈那几行右边让出位置，不压字 */
 .batch-hero { position: relative; overflow: hidden; min-height: 156px; }
 .batch-hero > :not(.hero-art):not(.fx-heart) { position: relative; z-index: 1; }
-.batch-hero .hero-art { position: absolute; right: 0; bottom: 0; width: 176px; height: auto; pointer-events: none; z-index: 0; }
-.batch-hero .meta { padding-right: 150px; }
+.batch-hero .hero-art { position: absolute; right: 0; bottom: 0; width: 150px; height: auto; pointer-events: none; z-index: 0; }
+.batch-hero .meta { padding-right: 128px; }
+.batch-hero .meta > span { white-space: nowrap; }
+@media (max-width: 359px) { .batch-hero { padding-bottom: 84px; } .batch-hero .meta { padding-right: 0; } .batch-hero .hero-art { width: 130px; } }
 
 /* =====================================================================
    特效（配合 js/fx.js，改自组员的特效层）：fx.js 开着时 <html> 有 .fx-on，关着时有 .no-fx。

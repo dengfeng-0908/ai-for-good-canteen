@@ -65,11 +65,11 @@ const hearts = safe(el => {
     const s = document.createElement('i');
     s.className = 'fx-heart'; s.setAttribute('aria-hidden', 'true');
     const svg = icon('heart', 24); svg.setAttribute('fill', 'currentColor'); svg.setAttribute('stroke', 'none'); s.append(svg);
-    const size = 9 + Math.random() * 7, dur = 2.4 + Math.random() * .9, delay = i * .22 + Math.random() * .2;
+    const size = 9 + Math.random() * 7, dur = 2.2 + Math.random() * .8, delay = i * .18 + Math.random() * .15; // 最晚约 4 秒飘完
     s.style.cssText = `right:${18 + Math.random() * 96}px;width:${size}px;height:${size}px;animation-duration:${dur.toFixed(2)}s;animation-delay:${delay.toFixed(2)}s`;
     el.append(s); made.push(s);
   }
-  setTimeout(() => made.forEach(s => s.remove()), 4200);
+  setTimeout(() => made.forEach(s => s.remove()), 4300);
 });
 
 // ---------- 中心电脑端：待办卡鼠标聚光（只设光的位置，不倾斜） ----------
