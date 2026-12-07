@@ -421,7 +421,7 @@ function bulkBox(id, normal) {
     h('p.small.muted', {}, '有人登记，食堂清点的数和登记的一样，没有任何标记。每件列了登记和实收，扫一眼再一次核对完。'),
     h('ul.bulk-list', {}, normal.map(p => h('li', {}, h('b', {}, pkgName(p)), h('span', {}, p.who || '—'), h('span', {}, `登记 ${(p.items || []).map(itemText).join('、')} → 实收 ${(p.counted || []).map(itemText).join('、')}`)))),
     h('div.bulk-go', {}, h('button.btn', { type: 'button', onclick: go }, `一次核对这 ${normal.length} 件`),
-      h('span.small.muted', {}, '照片先不公开；数量不一样、有标记、没人登记的件不在这里，还是一件一件看。')));
+      h('span.small.muted', {}, '照片先不公开；数量不一样、登记没写数量、有标记、没人登记的件不在这里，还是一件一件看。')));
 }
 const SOURCE = { table: '在线表', chat: '群里文字' };
 // 网上认捐乱填的：中心作废，进度跟着回落，记操作记录
