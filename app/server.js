@@ -513,6 +513,8 @@ on('POST', '/api/vol/recognize', async (req, params, body) => {
   const v = needVolunteer(req);
   const ph = db.get('SELECT * FROM photos WHERE id = ?', +body.photoId);
   if (!ph || ph.uploader_role !== '志愿者' || ph.uploader_id !== v.id) throw httpErr(403, '照片不对');
+  // 只读取件短信和面单；物资、使用照片不发给模型（技术说明里这么写的）
+  if (!['sms', 'label'].includes(ph.kind)) throw httpErr(400, '这张照片不用识别');
   recogGate(req, true, 1);
   return recognizeMany(true, ph.kind === 'label' ? 'label' : 'shot', [ph.id], null);
 });

@@ -274,8 +274,8 @@ href="test/vision-eval-20261207-r2.txt">test/vision-eval-20261207-r2.txt</a>。<
 <li><strong>不能拿这个数代表真实场景的准确率</strong>：本次样本只有 6
 份（其中面单只有 1 张、群聊文字只有 1
 段），而且全是我们自己生成的干净示意图。仓库里带倾斜阴影和手写笔迹压字的面单
-<code>s09</code>、缩图模糊的截图 <code>s16</code>
-没在这次默认评测里跑；真实的微信截图、手写面单、反光褶皱或拍糊的照片也还没在这套线上代码上测过，不能由这
+<code>s09</code>、缩图模糊的截图 <code>s16</code> 没在这两轮里跑（12-08
+的回归评测集补上了，见下一节）；真实的微信截图、手写面单、反光褶皱或拍糊的照片也还没在这套线上代码上测过，不能由这
 6 份样例推断真实到货场景下的整体可靠性。</li>
 <li><strong>错的能原位改、拿不准的标橙</strong>：AI
 读出的结果只作为候选卡片，模型拿不准或没读到的字段会原位展开成琥珀橙框提示核对，其余收成摘要的字段点「修改这个包裹」也能逐项原位改，确认后才入库；如果识别超时或出错，直接给空卡片手动填写，不卡住登记和清点。</li>
@@ -283,6 +283,92 @@ href="test/vision-eval-20261207-r2.txt">test/vision-eval-20261207-r2.txt</a>。<
 <img src="img/03_donor_confirm_card.jpg" alt="核对识别出来的包裹信息" width="390">
 界面截图，图中数据为示意（演示时故意标了 2 处「没读准」橙框）。
 
+<h3 id="回归评测集12-08-凌晨13-份样例">回归评测集（12-08 凌晨，13
+份样例）</h3>
+<p>机构说评测集和回归这一项会重点看：先定好坏标准，改完后重跑，看有没有变差。上面两轮只跑了演示用的
+6 份，这次扩到产品会识别的全部 13 份：截图
+<code>s01</code>–<code>s07</code>、<code>s15</code>、<code>s16</code>，面单
+<code>s08</code>、<code>s09</code>，群聊文字 <code>s14</code>，在线表
+<code>s13</code>。<code>s10</code>、<code>s11</code>
+是到货清单照片，<code>s12</code>
+是系统自己写的筹物通知，产品不识别，不跑。</p>
+<ul>
+<li><strong>好坏标准</strong>（写在 <code>app/vision-eval.js</code> 的
+<code>PASS</code> 里）：面单关键字段（快递公司、运单号、件数）≥
+95%，接龙（群聊文字加在线表）≥
+90%，都取自机构目标；截图没有机构目标，只报数。读错的字段再分成「标橙了」（人在卡片上会看到）和「没标橙」（悄悄读错）两类分开数。</li>
+<li><strong>怎么比回归</strong>：每轮结果存成 JSON，下次加
+<code>--baseline</code>
+逐字段比，上次对、这次错的算「变差」；不及格或有变差，脚本退出码为
+1。基线：<a
+href="test/vision-baseline-20261208.json">vision-baseline-20261208.json</a>。</li>
+<li><strong>定基线之前先试跑了一轮</strong>（<a
+href="test/vision-eval-20261208-r0-before-key-fix.txt">原始输出</a>），查出两处是我们自己的毛病，不是模型的：面单「送至」的打分写死了桃源村，柳溪村的面单会被判错；模糊截图
+<code>s16</code>
+的标准答案把人眼看得清的取件地点、送达时间、数量和规格也当成了「看不清」，模型读对了反而判错。改法：「送至」按标准答案里的村名比；<code>s16</code>
+对着原图重新定了一遍，灰色小字那行（快递公司和运单号）和状态标签仍算看不清（<code>samples/src/samples.py</code>
+里有注释）。改完再跑，才定为基线。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>轮次</th>
+<th style="text-align: right;">字段数</th>
+<th style="text-align: right;">对</th>
+<th style="text-align: right;">读错</th>
+<th style="text-align: right;">其中标橙</th>
+<th style="text-align: right;">其中没标橙</th>
+<th style="text-align: right;">面单关键字段</th>
+<th style="text-align: right;">接龙</th>
+<th style="text-align: right;">积分</th>
+<th style="text-align: right;">用时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第 1 轮（基线）</td>
+<td style="text-align: right;">158</td>
+<td style="text-align: right;">152</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">6/6</td>
+<td style="text-align: right;">32/32</td>
+<td style="text-align: right;">0.48</td>
+<td style="text-align: right;">80.5 秒</td>
+</tr>
+<tr>
+<td>第 2 轮</td>
+<td style="text-align: right;">158</td>
+<td style="text-align: right;">151</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">6/6</td>
+<td style="text-align: right;">32/32</td>
+<td style="text-align: right;">0.49</td>
+<td style="text-align: right;">67.3 秒</td>
+</tr>
+</tbody>
+</table>
+<p>原始输出：<a href="test/vision-eval-20261208-r1.txt">第 1 轮</a>、<a
+href="test/vision-eval-20261208-r2.txt">第 2 轮</a>。</p>
+<ul>
+<li>读错的全在两张图上：<code>s16</code>（模糊截图，两轮都是 16/22）和
+<code>s02</code>（驿站列表，第 2 轮 17/18）。其余 11
+份两轮全对，包括歪斜带手写的面单 <code>s09</code>（8/8）。</li>
+<li><code>s16</code>
+读错的大多是看不清的运单号和快递公司，模型读了但都标了橙。悄悄读错的：第
+1 轮把到站时间后面的「派送」「已超 1 天未取」也抄进了时间；第 2
+轮给花生油添了图上没写的单位「桶」，给 <code>s02</code>
+的一样物品多填了数量 1。</li>
+<li>第 2 轮和基线比，「变差」3 处、「变好」2
+处，可这两轮之间代码和模型都没动：同一个模型读同一张图，每次结果会有小出入。所以判断一次改动有没有让识别变差，要看及格线、多跑几轮，不能凭一次逐字段比就下结论。</li>
+<li>第 2 轮还抓出一个真问题：模型把没写的单位回成了字符串
+"null"，原来会原样显示在卡片上。已经修了（服务器当成没读到），冒烟测试加了一条。</li>
+<li>这 13
+份都是自编的干净示意图，只说明这套提示词和模型在这些样例上的表现，不代表真实场景。</li>
+</ul>
 <hr />
 <h2 id="2-自动化测试">2. 自动化测试</h2>
 <p>运行命令：<code>cd app &amp;&amp; npm run smoke</code>（脚本
@@ -290,8 +376,8 @@ href="test/vision-eval-20261207-r2.txt">test/vision-eval-20261207-r2.txt</a>。<
 <p>测试会在本机拉起临时服务和临时 SQLite
 数据目录，看图接本机假流式网关（模拟正常返回、报错和超时，不花积分），从头走完演示
 6
-步流程后逐项检查业务和公网规矩，跑完自动删掉临时数据。最近一次运行结果（12-07
-深夜，代码 <code>demo</code> 分支 77c84a9）：<strong>258 项全部通过（0
+步流程后逐项检查业务和公网规矩，跑完自动删掉临时数据。最近一次运行结果（12-08
+凌晨，代码 <code>demo</code> 分支 dbf37ad）：<strong>261 项全部通过（0
 项失败）</strong>。</p>
 <p>按脚本里的分组，覆盖了这些规矩：</p>
 <ul>
@@ -328,15 +414,17 @@ IP、按文件头校验真 JPEG、单张大小与请求体上限、按 IP
 ES module 语法、无浏览器原生 <code>alert / confirm / prompt</code>
 弹窗、特效与图标不联网加载；验证缺少收件三列的老数据库启动自动加列且原有批次数据不丢。</li>
 </ul>
-<h3 id="验收自查抽-10-笔对账合规扫描三份改写样例">验收自查：抽 10
-笔对账、合规扫描、三份改写样例</h3>
+<h3
+id="验收自查抽-10-笔对账合规扫描未取包裹进清单三份改写样例">验收自查：抽
+10 笔对账、合规扫描、未取包裹进清单、三份改写样例</h3>
 <p>对应机构讲解 PPT 的硬指标「抽 10
-笔对账，公示数和实收数对得上，对不上的要能指出差在哪一笔」，以及交付物里的「合规扫描」「三份改写样例（入库单、回执、公示）」。脚本
+笔对账，公示数和实收数对得上，对不上的要能指出差在哪一笔」，「未取包裹进入清单的比例
+100%」，以及交付物里的「合规扫描」「三份改写样例（入库单、回执、公示）」。脚本
 <code>app/tools/acceptance.js</code>
 起一个临时实例，造和线上同一套示意数据，照示意剧本把柳溪1201
-剩下的包裹取件、清点、核对，然后逐项检查。最近一次（12-07 深夜，代码
-77c84a9）：<strong>17 项检查全部通过</strong>，完整记录见 <a
-href="test/acceptance-20261207.html">acceptance-20261207.md</a>。</p>
+剩下的包裹取件、清点、核对，然后逐项检查。最近一次（12-08 凌晨，代码
+dbf37ad）：<strong>19 项检查全部通过</strong>，完整记录见 <a
+href="test/acceptance-20261208.html">acceptance-20261208.md</a>。</p>
 <ul>
 <li><strong>抽 10 笔对账</strong>：柳溪1201 八笔、云岭1120
 两笔。每一笔都列出谁寄的、登记了什么、关联哪条认捐、实收多少、差在哪、清点原因和中心结论；两笔有差异（花生油少
@@ -347,6 +435,10 @@ href="test/acceptance-20261207.html">acceptance-20261207.md</a>。</p>
 7
 份，没有手机号（批次主动公开的收件电话除外）、取件码、完整运单号、捐赠人手机尾号；18
 份草稿里没有「保证、承诺、一定会、全年、保障、确保」这类替机构许诺的话；回执里没有「（无）」这类占位字。</li>
+<li><strong>未取包裹进清单</strong>：造完数据、还没开始取件时查，「待取」的
+6 件（来自捐赠人截图和取件短信）里到站满 3 天的 5
+件全部在中心「没人取」清单里，清单里没有多出来的；6
+件全部在待领取清单表格里。只算已经登记进系统的包裹，没人登记也没人传短信的包裹系统不知道。</li>
 <li><strong>三份改写样例</strong>：到货清单（入库单）、回执、累计公示都由系统按记录用固定模板写成草稿，原文附在记录里；中心看过再复制去发，不交给模型写。</li>
 </ul>
 <hr />
@@ -474,10 +566,12 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="
 <li><strong>跑识别准确率评测</strong>（需先在
 <code>~/.config/canteen-demo/env</code> 配好 <code>WB_ENDPOINT</code> 和
 <code>WB_PUBLISHABLE_KEY</code>；<strong>会真实调用 WorkBuddy
-模型网关并扣积分，默认跑 6 份样例每轮约 0.18 积分</strong>）：</li>
+模型网关并扣积分，默认跑 13 份样例每轮约 0.5 积分</strong>）：</li>
 </ol>
 <div class="sourceCode" id="cb3"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> app <span class="kw">&amp;&amp;</span> <span class="bu">set</span> <span class="at">-a</span> <span class="kw">&amp;&amp;</span> <span class="bu">.</span> ~/.config/canteen-demo/env <span class="kw">&amp;&amp;</span> <span class="bu">set</span> +a <span class="kw">&amp;&amp;</span> <span class="ex">npm</span> run eval</span></code></pre></div>
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> app <span class="kw">&amp;&amp;</span> <span class="bu">set</span> <span class="at">-a</span> <span class="kw">&amp;&amp;</span> <span class="bu">.</span> ~/.config/canteen-demo/env <span class="kw">&amp;&amp;</span> <span class="bu">set</span> +a <span class="kw">&amp;&amp;</span> <span class="ex">npm</span> run eval <span class="at">--</span> <span class="at">--json</span> 本轮.json <span class="at">--baseline</span> ../docs/test/vision-baseline-20261208.json</span></code></pre></div>
+<p>不加 <code>--baseline</code>
+就只按及格线判；加了就再和基线逐字段比。</p>
 </main>
 </body>
 </html>

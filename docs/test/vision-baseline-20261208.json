@@ -1,0 +1,1062 @@
+{
+ "date": "2026-12-07T16:15:13.530Z",
+ "model": "glm-5.3-flash",
+ "results": [
+  {
+   "id": "s01",
+   "kind": "截图",
+   "ms": 4942,
+   "credits": 0.03,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "中通快递",
+     "got": "中通快递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件码",
+     "want": "12-3-0417",
+     "got": "12-3-0417",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件地点",
+     "want": "某某镇便民驿站",
+     "got": "某某镇便民驿站",
+     "ok": true
+    },
+    {
+     "field": "包裹1.时间",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.品名",
+     "want": "东北珍珠大米",
+     "got": "东北珍珠大米",
+     "ok": true
+    },
+    {
+     "field": "物品1.数量",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.规格",
+     "want": "10kg",
+     "got": "10kg",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s02",
+   "kind": "截图",
+   "ms": 5295,
+   "credits": 0.05,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "韵达快递",
+     "got": "韵达快递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件码",
+     "want": "12-4-2081",
+     "got": "12-4-2081",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件地点",
+     "want": "某某镇便民驿站",
+     "got": "某某镇便民驿站",
+     "ok": true
+    },
+    {
+     "field": "包裹1.时间",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "包裹2.快递公司",
+     "want": "申通快递",
+     "got": "申通快递",
+     "ok": true
+    },
+    {
+     "field": "包裹2.运单号",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "包裹2.取件码",
+     "want": "A12-3-015",
+     "got": "A12-3-015",
+     "ok": true
+    },
+    {
+     "field": "包裹2.取件地点",
+     "want": "石桥村智能快递柜",
+     "got": "石桥村智能快递柜",
+     "ok": true
+    },
+    {
+     "field": "包裹2.时间",
+     "want": "今天 09:12",
+     "got": "今天 09:12",
+     "ok": true
+    },
+    {
+     "field": "物品1.品名",
+     "want": "压榨菜籽油",
+     "got": "压榨菜籽油",
+     "ok": true
+    },
+    {
+     "field": "物品1.数量",
+     "want": "2",
+     "got": "2",
+     "ok": true
+    },
+    {
+     "field": "物品1.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.规格",
+     "want": "5L",
+     "got": "5L",
+     "ok": true
+    },
+    {
+     "field": "物品2.品名",
+     "want": "农家土鸡蛋",
+     "got": "农家土鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "物品2.数量",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品2.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品2.规格",
+     "want": "30枚",
+     "got": "30枚",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s03",
+   "kind": "截图",
+   "ms": 4763,
+   "credits": 0.05,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "圆通速递",
+     "got": "圆通速递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": "YT7524186093321",
+     "got": "YT7524186093321",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件码",
+     "want": "2-3-1056",
+     "got": "2-3-1056",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件地点",
+     "want": "桃源村惠民超市 2 号快递柜",
+     "got": "桃源村惠民超市2号快递柜",
+     "ok": true
+    },
+    {
+     "field": "包裹1.时间",
+     "want": "2026-12-03 15:42",
+     "got": "2026-12-03 15:42",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s04",
+   "kind": "截图",
+   "ms": 3555,
+   "credits": 0.04,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "中通快递",
+     "got": "中通快递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": "78512063984417",
+     "got": "78512063984417",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件码",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件地点",
+     "want": "石桥村小卖部快递点",
+     "got": "石桥村小卖部快递点",
+     "ok": true
+    },
+    {
+     "field": "包裹1.时间",
+     "want": "12-02 11:08",
+     "got": "12-02 11:08",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s05",
+   "kind": "截图",
+   "ms": 7406,
+   "credits": 0.06,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "韵达快递",
+     "got": "韵达快递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": "4320587963421",
+     "got": "4320587963421",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件码",
+     "want": "12-4-3315",
+     "got": "12-4-3315",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件地点",
+     "want": "柳溪村便民驿站",
+     "got": "柳溪村便民驿站",
+     "ok": true
+    },
+    {
+     "field": "包裹1.时间",
+     "want": "昨天 16:23",
+     "got": "昨天 16:23",
+     "ok": true
+    },
+    {
+     "field": "包裹2.快递公司",
+     "want": "申通快递",
+     "got": "申通快递",
+     "ok": true
+    },
+    {
+     "field": "包裹2.运单号",
+     "want": "772039584716205",
+     "got": "772039584716205",
+     "ok": true
+    },
+    {
+     "field": "包裹2.取件码",
+     "want": "8-2-1093",
+     "got": "8-2-1093",
+     "ok": true
+    },
+    {
+     "field": "包裹2.取件地点",
+     "want": "某某镇快递超市",
+     "got": "某某镇快递超市",
+     "ok": true
+    },
+    {
+     "field": "包裹2.时间",
+     "want": "今天 14:09",
+     "got": "今天 14:09",
+     "ok": true
+    },
+    {
+     "field": "物品1.品名",
+     "want": "压榨一级花生油",
+     "got": "压榨一级花生油",
+     "ok": true
+    },
+    {
+     "field": "物品1.数量",
+     "want": "2",
+     "got": "2",
+     "ok": true
+    },
+    {
+     "field": "物品1.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.规格",
+     "want": "5L",
+     "got": "5L",
+     "ok": true
+    },
+    {
+     "field": "物品2.品名",
+     "want": "东北大米",
+     "got": "东北大米",
+     "ok": true
+    },
+    {
+     "field": "物品2.数量",
+     "want": "1",
+     "got": "1",
+     "ok": true
+    },
+    {
+     "field": "物品2.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品2.规格",
+     "want": "10kg",
+     "got": "10kg",
+     "ok": true
+    },
+    {
+     "field": "物品3.品名",
+     "want": "农家土鸡蛋",
+     "got": "农家土鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "物品3.数量",
+     "want": "1",
+     "got": "1",
+     "ok": true
+    },
+    {
+     "field": "物品3.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品3.规格",
+     "want": "30枚装",
+     "got": "30枚装",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s06",
+   "kind": "截图",
+   "ms": 4544,
+   "credits": 0.04,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "申通快递",
+     "got": "申通快递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": "尾号6372",
+     "got": "尾号6372",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件码",
+     "want": "12-4-5021",
+     "got": "12-4-5021",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件地点",
+     "want": "石桥村韵达快递超市",
+     "got": "石桥村韵达快递超市",
+     "ok": true
+    },
+    {
+     "field": "包裹1.时间",
+     "want": "12月4日 10:21",
+     "got": "12月4日 10:21",
+     "ok": true
+    },
+    {
+     "field": "包裹2.快递公司",
+     "want": "申通快递",
+     "got": "申通快递",
+     "ok": true
+    },
+    {
+     "field": "包裹2.运单号",
+     "want": "尾号1945",
+     "got": "尾号1945",
+     "ok": true
+    },
+    {
+     "field": "包裹2.取件码",
+     "want": "12-4-5088",
+     "got": "12-4-5088",
+     "ok": true
+    },
+    {
+     "field": "包裹2.取件地点",
+     "want": "石桥村韵达快递超市",
+     "got": "石桥村韵达快递超市",
+     "ok": true
+    },
+    {
+     "field": "包裹2.时间",
+     "want": "12月4日 16:47",
+     "got": "12月4日 16:47",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s07",
+   "kind": "截图",
+   "ms": 5591,
+   "credits": 0.04,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "中通快递",
+     "got": "中通快递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件码",
+     "want": "802371",
+     "got": "802371",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件地点",
+     "want": "柳溪村村委会智能柜 3 号柜",
+     "got": "柳溪村村委会智能柜 3 号柜",
+     "ok": true
+    },
+    {
+     "field": "包裹1.时间",
+     "want": "12月3日 18:05",
+     "got": "12月3日 18:05",
+     "ok": true
+    },
+    {
+     "field": "包裹2.快递公司",
+     "want": "极兔速递",
+     "got": "极兔速递",
+     "ok": true
+    },
+    {
+     "field": "包裹2.运单号",
+     "want": "尾号4417",
+     "got": "尾号4417",
+     "ok": true
+    },
+    {
+     "field": "包裹2.取件码",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "包裹2.取件地点",
+     "want": "桃源村代收点（村口小卖部）",
+     "got": "桃源村代收点（村口小卖部）",
+     "ok": true
+    },
+    {
+     "field": "包裹2.时间",
+     "want": "12月4日 09:40",
+     "got": "12月4日 09:40",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s15",
+   "kind": "截图",
+   "ms": 10931,
+   "credits": 0.04,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "极兔速递",
+     "got": "极兔速递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": "JT5203817466250",
+     "got": "JT5203817466250",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件码",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件地点",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "包裹1.时间",
+     "want": "2026-12-02 17:36",
+     "got": "2026-12-02 17:36",
+     "ok": true
+    },
+    {
+     "field": "物品1.品名",
+     "want": "农家土鸡蛋",
+     "got": "农家土鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "物品1.数量",
+     "want": "2",
+     "got": "2",
+     "ok": true
+    },
+    {
+     "field": "物品1.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.规格",
+     "want": "30枚装",
+     "got": "30枚装",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s16",
+   "kind": "截图",
+   "ms": 17457,
+   "credits": 0.06,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": null,
+     "got": "韵达快递",
+     "ok": false,
+     "flagged": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": null,
+     "got": "4329897963821",
+     "ok": false,
+     "flagged": true
+    },
+    {
+     "field": "包裹1.取件码",
+     "want": "12-4-3315",
+     "got": "12-4-3315",
+     "ok": true
+    },
+    {
+     "field": "包裹1.取件地点",
+     "want": "柳溪村便民驿站",
+     "got": "柳溪村便民驿站",
+     "ok": true
+    },
+    {
+     "field": "包裹1.时间",
+     "want": "昨天 16:23",
+     "got": "昨天 16:23 派送，已超 1 天未取",
+     "ok": false,
+     "flagged": false
+    },
+    {
+     "field": "包裹2.快递公司",
+     "want": null,
+     "got": "申通快递",
+     "ok": false,
+     "flagged": true
+    },
+    {
+     "field": "包裹2.运单号",
+     "want": null,
+     "got": "77299056415293",
+     "ok": false,
+     "flagged": true
+    },
+    {
+     "field": "包裹2.取件码",
+     "want": "8-2-1093",
+     "got": "8-2-1093",
+     "ok": true
+    },
+    {
+     "field": "包裹2.取件地点",
+     "want": "某某镇快递超市",
+     "got": "某某镇快递超市",
+     "ok": true
+    },
+    {
+     "field": "包裹2.时间",
+     "want": "今天 14:09",
+     "got": "今天 14:09 派送",
+     "ok": false,
+     "flagged": false
+    },
+    {
+     "field": "物品1.品名",
+     "want": "压榨一级花生油",
+     "got": "压榨一级花生油",
+     "ok": true
+    },
+    {
+     "field": "物品1.数量",
+     "want": "2",
+     "got": "2",
+     "ok": true
+    },
+    {
+     "field": "物品1.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.规格",
+     "want": "5L",
+     "got": "5L",
+     "ok": true
+    },
+    {
+     "field": "物品2.品名",
+     "want": "东北大米",
+     "got": "东北大米",
+     "ok": true
+    },
+    {
+     "field": "物品2.数量",
+     "want": "1",
+     "got": "1",
+     "ok": true
+    },
+    {
+     "field": "物品2.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品2.规格",
+     "want": "10kg",
+     "got": "10kg",
+     "ok": true
+    },
+    {
+     "field": "物品3.品名",
+     "want": "农家土鸡蛋",
+     "got": "农家土鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "物品3.数量",
+     "want": "1",
+     "got": "1",
+     "ok": true
+    },
+    {
+     "field": "物品3.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品3.规格",
+     "want": "30枚装",
+     "got": "30枚装",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s08",
+   "kind": "面单",
+   "ms": 4581,
+   "credits": 0.03,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "京东快递",
+     "got": "京东快递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": "JD0158729436017",
+     "got": "JD0158729436017",
+     "ok": true
+    },
+    {
+     "field": "包裹1.送至",
+     "want": "某某镇桃源村长辈食堂（村委会旁）",
+     "got": "桃源村长辈食堂",
+     "ok": true
+    },
+    {
+     "field": "包裹1.件数",
+     "got": "1/1",
+     "ok": true
+    },
+    {
+     "field": "物品1.品名",
+     "want": "大米",
+     "got": "大米",
+     "ok": true
+    },
+    {
+     "field": "物品1.数量",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.规格",
+     "want": null,
+     "got": null,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s09",
+   "kind": "面单",
+   "ms": 9241,
+   "credits": 0.03,
+   "rows": [
+    {
+     "field": "包裹1.快递公司",
+     "want": "韵达快递",
+     "got": "韵达快递",
+     "ok": true
+    },
+    {
+     "field": "包裹1.运单号",
+     "want": "4630918275516",
+     "got": "4630918275516",
+     "ok": true
+    },
+    {
+     "field": "包裹1.送至",
+     "want": "柳溪村长辈食堂",
+     "got": "柳溪村长辈食堂",
+     "ok": true
+    },
+    {
+     "field": "包裹1.件数",
+     "got": "2/3",
+     "ok": true
+    },
+    {
+     "field": "物品1.品名",
+     "want": "菜籽油",
+     "got": "菜籽油",
+     "ok": true
+    },
+    {
+     "field": "物品1.数量",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.单位",
+     "want": null,
+     "got": null,
+     "ok": true
+    },
+    {
+     "field": "物品1.规格",
+     "want": null,
+     "got": null,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s14",
+   "kind": "群聊文字",
+   "ms": 2189,
+   "credits": 0.01,
+   "rows": [
+    {
+     "field": "认捐1.捐赠人",
+     "want": "小鹿",
+     "got": "小鹿",
+     "ok": true
+    },
+    {
+     "field": "认捐1.物品",
+     "want": "菜籽油",
+     "got": "菜籽油",
+     "ok": true
+    },
+    {
+     "field": "认捐1.数量",
+     "want": 2,
+     "got": "2",
+     "ok": true
+    },
+    {
+     "field": "认捐1.单位",
+     "want": "桶",
+     "got": "桶",
+     "ok": true
+    },
+    {
+     "field": "认捐2.捐赠人",
+     "want": "阿May",
+     "got": "阿May",
+     "ok": true
+    },
+    {
+     "field": "认捐2.物品",
+     "want": "大米",
+     "got": "大米",
+     "ok": true
+    },
+    {
+     "field": "认捐2.数量",
+     "want": 2,
+     "got": "2",
+     "ok": true
+    },
+    {
+     "field": "认捐2.单位",
+     "want": "袋",
+     "got": "袋",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "s13",
+   "kind": "表格解析（不调模型）",
+   "ms": 1,
+   "credits": 0,
+   "rows": [
+    {
+     "field": "认捐1.捐赠人",
+     "want": "小鹿",
+     "got": "小鹿",
+     "ok": true
+    },
+    {
+     "field": "认捐1.物品",
+     "want": "鸡蛋",
+     "got": "鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "认捐1.数量",
+     "want": "30",
+     "got": 30,
+     "ok": true
+    },
+    {
+     "field": "认捐2.捐赠人",
+     "want": "阿May",
+     "got": "阿May",
+     "ok": true
+    },
+    {
+     "field": "认捐2.物品",
+     "want": "鸡蛋",
+     "got": "鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "认捐2.数量",
+     "want": "60",
+     "got": 60,
+     "ok": true
+    },
+    {
+     "field": "认捐3.捐赠人",
+     "want": "九月",
+     "got": "九月",
+     "ok": true
+    },
+    {
+     "field": "认捐3.物品",
+     "want": "鸡蛋",
+     "got": "鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "认捐3.数量",
+     "want": "30",
+     "got": 30,
+     "ok": true
+    },
+    {
+     "field": "认捐4.捐赠人",
+     "want": "青禾",
+     "got": "青禾",
+     "ok": true
+    },
+    {
+     "field": "认捐4.物品",
+     "want": "鸡蛋",
+     "got": "鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "认捐4.数量",
+     "want": "50",
+     "got": 50,
+     "ok": true
+    },
+    {
+     "field": "认捐5.捐赠人",
+     "want": "大橙子",
+     "got": "大橙子",
+     "ok": true
+    },
+    {
+     "field": "认捐5.物品",
+     "want": "鸡蛋",
+     "got": "鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "认捐5.数量",
+     "want": "30",
+     "got": 30,
+     "ok": true
+    },
+    {
+     "field": "认捐6.捐赠人",
+     "want": "木木",
+     "got": "木木",
+     "ok": true
+    },
+    {
+     "field": "认捐6.物品",
+     "want": "鸡蛋",
+     "got": "鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "认捐6.数量",
+     "want": "60",
+     "got": 60,
+     "ok": true
+    },
+    {
+     "field": "认捐7.捐赠人",
+     "want": "晚风",
+     "got": "晚风",
+     "ok": true
+    },
+    {
+     "field": "认捐7.物品",
+     "want": "鸡蛋",
+     "got": "鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "认捐7.数量",
+     "want": "30",
+     "got": 30,
+     "ok": true
+    },
+    {
+     "field": "认捐8.捐赠人",
+     "want": "柚子",
+     "got": "柚子",
+     "ok": true
+    },
+    {
+     "field": "认捐8.物品",
+     "want": "鸡蛋",
+     "got": "鸡蛋",
+     "ok": true
+    },
+    {
+     "field": "认捐8.数量",
+     "want": "60",
+     "got": 60,
+     "ok": true
+    }
+   ]
+  }
+ ]
+}
