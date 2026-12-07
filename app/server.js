@@ -222,14 +222,21 @@ function pledgeCandidates(p) {
   const reg = p.registration_id ? db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id) : null;
   const c = db.get('SELECT items FROM counts WHERE package_id = ?', p.id);
   const names = [...J(p.items), ...(c ? J(c.items) : [])].map(i => i.name).filter(Boolean);
+  const qtyItems = c ? J(c.items) : J(p.items); // 比数量：清点过的用实收，没清点的用登记
   const out = [];
   for (const pl of pledges) {
     let score = 0; const why = [];
     if (reg && reg.display_name && pl.donor_name && reg.display_name === pl.donor_name) { score += 2; why.push('称呼一样'); }
     if (names.some(n => pl.item && (n.includes(pl.item) || pl.item.includes(n) || sharesKeyChar(n, pl.item)))) { score += 1; why.push('物品像'); }
-    if (score) out.push({ id: pl.id, donor: pl.donor_name, item: pl.item, qty: pl.qty, unit: pl.unit, spec: pl.spec, score, why: why.join('、') });
+    if (score) out.push({ id: pl.id, donor: pl.donor_name, item: pl.item, qty: pl.qty, unit: pl.unit, spec: pl.spec, score, why: why.join('、'), gap: qtyGap(pl, qtyItems) });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, 5);
+  // 分数一样时，数量越接近排越前（单位不同或没有数量的排后面）
+  return out.sort((a, b) => b.score - a.score || a.gap - b.gap).slice(0, 5).map(({ gap, ...o }) => o);
+}
+function qtyGap(pl, items) {
+  const gaps = items.filter(i => pl.qty != null && i.qty != null && i.qty !== '' && i.unit && i.unit === pl.unit && i.name && pl.item && (i.name.includes(pl.item) || pl.item.includes(i.name) || sharesKeyChar(i.name, pl.item)))
+    .map(i => Math.abs(Number(i.qty) - pl.qty)).filter(Number.isFinite);
+  return gaps.length ? Math.min(...gaps) : Infinity;
 }
 function sharesKeyChar(a, b) { return ['油', '米', '蛋', '面', '盐'].some(k => a.includes(k) && b.includes(k)); }
 
@@ -238,6 +245,7 @@ function itemMismatch(expected, it) {
   if (!expected.length) return false;
   const e = expected.find(x => x.name && it.name && (x.name.includes(it.name) || it.name.includes(x.name)));
   if (!e) return true;
+  if (e.unit && it.unit && e.unit !== it.unit) return true; // 单位不同也算对不上，换算由中心在批次页填
   if (e.qty == null || e.qty === '') return false;
   return Number(e.qty) !== Number(it.qty);
 }
@@ -281,10 +289,28 @@ on('GET', '/api/pub/batch/:slug', (req, { slug }) => {
   return {
     code: b.code, canteen: cn.name, round: b.round, pledgeStatus: b.pledge_status, arriveWindow: b.arrive_window, deadline: b.deadline,
     beneficiaries: b.beneficiaries,
+    // 寄到哪：志愿者服务点的公开收件信息，中心发布时填
+    recipient: b.recv_address ? { name: b.recv_name, phone: b.recv_phone, address: b.recv_address } : null,
     demand: s.lines.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, pledged: l.pledged, arrived: l.arrived, arrivedOther: l.arrivedOther.map(o => ({ qty: o.qty, unit: o.unit, spec: o.spec })), otherUnits: l.otherUnits.map(o => ({ qty: o.qty, unit: o.unit, spec: o.spec, item: o.item })) })),
     packages: pk.filter(p => !p.flag_unclaimed).map(p => D.publicPackage(db, p)),
     unclaimed: pk.filter(p => p.flag_unclaimed).map(p => D.publicPackage(db, p)),
     recognizer: recognizerOn(!!centerActor(req)),
+  };
+});
+// 这一批已经够了的东西，别的在筹批次还缺不缺：只给食堂名、批次链接、还差多少，不带任何个人信息
+on('GET', '/api/pub/batch/:slug/elsewhere', (req, { slug }) => {
+  const b = batchBySlug(slug);
+  const full = D.summarize(db, b).lines.filter(l => l.pledged >= l.qty);
+  if (!full.length) return { items: [] };
+  const others = db.all(`SELECT * FROM batches WHERE id <> ? AND status = '进行中' AND pledge_status = '进行中' ORDER BY published_at DESC`, b.id)
+    .map(o => ({ o, lines: D.summarize(db, o).lines, canteen: db.get('SELECT name FROM canteens WHERE id = ?', o.canteen_id).name }));
+  const same = (a, c) => a && c && (a.includes(c) || c.includes(a));
+  return {
+    items: full.map(l => ({
+      name: l.name,
+      batches: others.flatMap(x => x.lines.filter(L => same(L.name, l.name) && L.short > 0)
+        .map(L => ({ canteen: x.canteen, code: x.o.code, slug: x.o.slug, name: L.name, short: L.short, unit: L.unit }))).slice(0, 3),
+    })).filter(i => i.batches.length),
   };
 });
 on('POST', '/api/pub/batch/:slug/photo', async (req, { slug }, body) => {
@@ -573,10 +599,20 @@ on('GET', '/api/center/me', req => {
 on('GET', '/api/center/canteens', req => {
   needCenter(req);
   return db.all('SELECT * FROM canteens').map(c => ({
-    id: c.id, name: c.name, short: c.short, village: c.village, address: c.address, phone: db.dec(c.phone_enc), conversions: J(c.conversions),
+    id: c.id, name: c.name, short: c.short, village: c.village, address: c.address, phone: db.dec(c.phone_enc), conversions: J(c.conversions), recvDefault: recvDefault(c),
     volunteers: db.all(`SELECT * FROM people WHERE role='volunteer' AND canteen_id = ? AND revoked = 0`, c.id)
       .map(v => ({ id: v.id, name: v.name, phone: db.dec(v.phone_enc), link: `${BASE_URL}/v/${v.token}` })),
   }));
+});
+// 加一家食堂：最小的接口，演示和种子数据用（简称用来编批次号，比如「柳溪」→「柳溪1201」）
+on('POST', '/api/center/canteens', (req, params, body) => {
+  const a = needCenter(req);
+  const name = str(body.name, 30), short = str(body.short, 6), village = str(body.village, 20), address = str(body.address, 100);
+  if (!name || !short || !village || !address) throw httpErr(400, '食堂名、简称、村名、地址都要填');
+  if (db.get('SELECT id FROM canteens WHERE name = ? OR short = ?', name, short)) throw httpErr(409, '已经有同名或同简称的食堂');
+  const r = db.run('INSERT INTO canteens (name, short, village, address) VALUES (?,?,?,?)', name, short, village, address);
+  db.audit(a, 'canteen', Number(r.lastInsertRowid), 'create', null, name);
+  return { id: Number(r.lastInsertRowid) };
 });
 on('POST', '/api/center/volunteers', (req, params, body) => {
   const a = needCenter(req);
@@ -615,13 +651,35 @@ on('GET', '/api/center/overview', req => {
   const unassigned = db.all('SELECT COUNT(*) n FROM packages WHERE batch_id IS NULL')[0].n;
   const lim = G.limits();
   return {
-    batches: rows, unassignedPackages: unassigned, lists: { noPickup: L.noPickup.length, unclaimed: L.unclaimed.length, mismatch: L.mismatch.length }, recognizer: recognizerOn(true),
+    batches: rows, canteenTotals: canteenTotals(), unassignedPackages: unassigned, lists: { noPickup: L.noPickup.length, unclaimed: L.unclaimed.length, mismatch: L.mismatch.length }, recognizer: recognizerOn(true),
     usage: {
       configured: vision.configured(), model: vision.model(), today: usageToday(), perDay: lim.recogPerDay, publicPerDay: lim.recogPublicPerDay,
       diskMb: Math.round(G.dataUsed(DATA_DIR) / 1048576 * 10) / 10, diskMaxMb: lim.dataMaxMb,
     },
   };
 });
+// 各食堂累计：批次数、核对过的包裹数、各样物资实收合计（只算核对过的；按物资名加单位、规格分开，不换算）、最近一批日期
+function canteenTotals() {
+  return db.all('SELECT * FROM canteens ORDER BY id').map(c => {
+    const bs = db.all('SELECT * FROM batches WHERE canteen_id = ?', c.id);
+    const demandOf = Object.fromEntries(bs.map(b => [b.id, J(b.demand)]));
+    const pk = db.all(`SELECT p.batch_id, c.items FROM packages p JOIN counts c ON c.package_id = p.id WHERE p.canteen_id = ? AND p.status = '核对过'`, c.id);
+    const sum = new Map();
+    for (const p of pk) for (const it of J(p.items)) {
+      if (!(Number(it.qty) > 0)) continue;
+      const d = demandOf[p.batch_id] || []; const i = D.matchDemand(it.name, d);
+      const name = i != null ? d[i].name : it.name; // 对上需求的按需求名归，比如「东北大米」归到「米」
+      const k = [name, it.unit || '', it.spec || ''].join('|');
+      const o = sum.get(k) || { name, unit: it.unit, spec: it.spec, qty: 0 };
+      o.qty += Number(it.qty); sum.set(k, o);
+    }
+    return {
+      id: c.id, canteen: c.name, batches: bs.length, verified: pk.length,
+      items: [...sum.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh')),
+      lastDate: bs.map(b => b.collect_date).sort().pop() || null,
+    };
+  });
+}
 on('POST', '/api/center/batches', (req, params, body) => {
   const a = needCenter(req);
   const cn = db.get('SELECT * FROM canteens WHERE id = ?', +body.canteenId); if (!cn) throw httpErr(404, '没有这家食堂');
@@ -631,15 +689,61 @@ on('POST', '/api/center/batches', (req, params, body) => {
   for (const d of demand) if (d.qty == null || !d.unit) throw httpErr(400, `「${d.name}」要填数量和单位`);
   const code = `${cn.short}${date.slice(5, 7)}${date.slice(8, 10)}`;
   const slug = rid(6);
+  const rv = cleanRecv(body.recv, recvDefault(cn));
   return db.tx(() => {
-    const r = db.run(`INSERT INTO batches (slug, code, canteen_id, collect_date, beneficiaries, demand, arrive_window, deadline, published_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-      slug, code, cn.id, date, str(body.beneficiaries, 10), JSON.stringify(demand), str(body.arriveWindow, 60), str(body.deadline, 20), db.now());
+    const r = db.run(`INSERT INTO batches (slug, code, canteen_id, collect_date, beneficiaries, demand, arrive_window, deadline, recv_name, recv_phone, recv_address, published_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      slug, code, cn.id, date, str(body.beneficiaries, 10), JSON.stringify(demand), str(body.arriveWindow, 60), str(body.deadline, 20), rv.name, rv.phone, rv.address, db.now());
     const id = Number(r.lastInsertRowid);
     db.audit(a, 'batch', id, 'create', null, code);
     const b = db.get('SELECT * FROM batches WHERE id = ?', id);
     db.run('INSERT INTO drafts (batch_id, kind, text, created_at) VALUES (?,?,?,?)', id, '筹物通知', D.noticeDraft(b, cn, BASE_URL), db.now());
     return { id, code, link: `${BASE_URL}/b/${slug}` };
   });
+});
+// 收件信息的默认值：这家食堂上一批填的；第一批用食堂地址和这家食堂志愿者的称呼、电话
+function recvDefault(cn) {
+  const last = db.get('SELECT recv_name, recv_phone, recv_address FROM batches WHERE canteen_id = ? AND recv_address IS NOT NULL ORDER BY published_at DESC, id DESC LIMIT 1', cn.id);
+  if (last) return { name: last.recv_name, phone: last.recv_phone, address: last.recv_address };
+  const v = db.get(`SELECT * FROM people WHERE role='volunteer' AND canteen_id = ? AND revoked = 0 ORDER BY id DESC LIMIT 1`, cn.id);
+  return { name: v ? v.name : null, phone: v ? db.dec(v.phone_enc) : null, address: cn.address };
+}
+// 没传的项用默认值；传了空的就是不填
+function cleanRecv(r, def = {}) {
+  r = r || {};
+  const pick = (k, max) => (k in r ? str(r[k], max) : str(def[k], max));
+  const o = { name: pick('name', 20), phone: pick('phone', 20), address: pick('address', 100) };
+  if (o.phone && !/^[\d\s+-]{5,20}$/.test(o.phone)) throw httpErr(400, '收件电话只能填数字和短横线');
+  return o;
+}
+on('POST', '/api/center/batch/:id/recv', (req, { id }, body) => {
+  const a = needCenter(req);
+  const b = db.get('SELECT * FROM batches WHERE id = ?', +id); if (!b) throw httpErr(404, '没有这一批');
+  const rv = cleanRecv(body, {});
+  if (!rv.address) throw httpErr(400, '请填收件地址');
+  return db.tx(() => {
+    let n = 0;
+    for (const [k, col] of [['name', 'recv_name'], ['phone', 'recv_phone'], ['address', 'recv_address']]) {
+      if ((b[col] ?? null) === rv[k]) continue;
+      db.run(`UPDATE batches SET ${col} = ? WHERE id = ?`, rv[k], b.id); db.audit(a, 'batch', b.id, col, b[col], rv[k], '中心改'); n++;
+    }
+    // 还没发出去的筹物通知跟着改
+    if (n) {
+      const fresh = db.get('SELECT * FROM batches WHERE id = ?', b.id);
+      const cn = db.get('SELECT * FROM canteens WHERE id = ?', b.canteen_id);
+      db.run(`UPDATE drafts SET text = ? WHERE batch_id = ? AND kind = '筹物通知' AND sent_at IS NULL`, D.noticeDraft(fresh, cn, BASE_URL), b.id);
+    }
+    return { ok: true, changed: n };
+  });
+});
+// 累计公示：随时点；这一批还有没发的那条就更新它，不另写一条
+on('POST', '/api/center/batch/:id/summary-draft', (req, { id }) => {
+  const a = needCenter(req);
+  const b = db.get('SELECT * FROM batches WHERE id = ?', +id); if (!b) throw httpErr(404, '没有这一批');
+  const text = D.summaryDraft(db, b, BASE_URL);
+  const old = db.get(`SELECT id FROM drafts WHERE batch_id = ? AND kind = '累计公示' AND sent_at IS NULL ORDER BY id DESC LIMIT 1`, b.id);
+  if (old) { db.run('UPDATE drafts SET text = ?, created_at = ? WHERE id = ?', text, db.now(), old.id); db.audit(a, 'draft', old.id, 'text', null, '更新累计公示'); return { id: old.id, text, updated: true }; }
+  const r = db.run('INSERT INTO drafts (batch_id, kind, ref, text, created_at) VALUES (?,?,?,?,?)', b.id, '累计公示', `summary:${b.id}`, text, db.now());
+  return { id: Number(r.lastInsertRowid), text, updated: false };
 });
 on('GET', '/api/center/batch/:id', (req, { id }) => {
   needCenter(req);
@@ -889,14 +993,36 @@ on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
       receipt = D.receiptText(db, fresh, BASE_URL);
       db.run('INSERT INTO drafts (batch_id, kind, ref, text, created_at) VALUES (?,?,?,?,?)', batchId, '回执', `package:${p.id}`, receipt, db.now());
     }
-    return { ok: true, receipt };
+    return { ok: true, receipt, arrival: arrivalDrafts(p.id) };
   });
 });
-// 回执写明发给谁：草稿的 ref 是 package:<id>，经包裹找到登记的称呼
+// 到货清单：这个包裹所在的那趟清点，包裹全都核对过了，就按批次各写一条（每趟每批只写一次）
+function arrivalDrafts(pkgId) {
+  const c = db.get('SELECT trip_id FROM counts WHERE package_id = ?', pkgId);
+  if (!c || !c.trip_id) return [];
+  const pk = db.all('SELECT p.* FROM packages p JOIN counts c ON c.package_id = p.id WHERE c.trip_id = ?', c.trip_id);
+  if (pk.some(p => p.status !== '核对过')) return [];
+  const trip = db.get('SELECT * FROM trips WHERE id = ?', c.trip_id);
+  const out = [];
+  for (const bid of [...new Set(pk.map(p => p.batch_id))]) {
+    const ref = `trip:${trip.id}:batch:${bid}`;
+    if (db.get('SELECT id FROM drafts WHERE ref = ?', ref)) continue;
+    const text = D.arrivalDraft(db, trip, db.get('SELECT * FROM batches WHERE id = ?', bid), pk.filter(p => p.batch_id === bid), BASE_URL);
+    db.run('INSERT INTO drafts (batch_id, kind, ref, text, created_at) VALUES (?,?,?,?,?)', bid, '到货清单', ref, text, db.now());
+    out.push(text);
+  }
+  return out;
+}
+// 草稿写明发给谁：回执经包裹找到登记的称呼，没有登记的用关联认捐里的称呼；发群里的写哪个群
+const DRAFT_TO = { 筹物通知: '捐赠群', 到货清单: '捐赠群和食堂群', 累计公示: '捐赠群' };
 function draftTo(d) {
+  if (DRAFT_TO[d.kind]) return DRAFT_TO[d.kind];
   if (d.kind !== '回执' || !d.ref || !d.ref.startsWith('package:')) return null;
-  const p = db.get('SELECT registration_id FROM packages WHERE id = ?', +d.ref.slice(8));
-  return p && p.registration_id ? D.displayName(db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id)) : null;
+  const p = db.get('SELECT registration_id, pledge_id FROM packages WHERE id = ?', +d.ref.slice(8));
+  if (!p) return null;
+  if (p.registration_id) return D.displayName(db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id));
+  const pl = p.pledge_id && db.get('SELECT donor_name FROM pledges WHERE id = ?', p.pledge_id);
+  return (pl && pl.donor_name) || null;
 }
 on('GET', '/api/center/drafts', req => {
   needCenter(req);
@@ -907,6 +1033,48 @@ on('POST', '/api/center/draft/:id/sent', (req, { id }) => {
   const d = db.get('SELECT * FROM drafts WHERE id = ?', +id); if (!d) throw httpErr(404, '没有这条草稿');
   if (!d.sent_at) { db.run('UPDATE drafts SET sent_at = ? WHERE id = ?', db.now(), d.id); db.audit(a, 'draft', d.id, 'sent', null, '已发'); }
   return { ok: true };
+});
+
+// ---------- 导出表格（只给中心） ----------
+// 待领取 = 所有还在待取的包裹；差异表 = 数量对不上、有问题的；待认领；某一批的全部包裹。不放手机号、收件人姓名、取件码
+const EXPORTS = {
+  waiting: { title: '待领取清单', cols: ['食堂', '批次', '快递', '运单号', '取件点', '到站日期', '到站天数', '状态', '登记的物资和数量', '捐赠人称呼', '处理情况'] },
+  mismatch: { title: '差异表', cols: ['食堂', '批次', '快递', '运单号', '取件点', '到站日期', '状态', '登记的物资和数量', '实收的物资和数量', '差异说明', '捐赠人称呼', '处理情况'] },
+  unclaimed: { title: '待认领清单', cols: ['食堂', '批次', '快递', '运单号', '取件点', '到站日期', '状态', '实收的物资和数量', '处理情况'] },
+  packages: { title: '全部包裹', cols: ['食堂', '批次', '快递', '运单号', '取件点', '到站日期', '状态', '登记的物资和数量', '实收的物资和数量', '差异说明', '捐赠人称呼', '处理情况'] },
+};
+function exportRow(p, cols) {
+  const cn = db.get('SELECT name FROM canteens WHERE id = ?', p.canteen_id);
+  const b = p.batch_id ? db.get('SELECT code FROM batches WHERE id = ?', p.batch_id) : null;
+  const c = db.get('SELECT items FROM counts WHERE package_id = ?', p.id);
+  const ver = db.get('SELECT conclusion FROM verifications WHERE package_id = ?', p.id);
+  const reg = p.registration_id ? db.get('SELECT display_name, anonymous FROM registrations WHERE id = ?', p.registration_id) : null;
+  const pl = p.pledge_id ? db.get('SELECT donor_name FROM pledges WHERE id = ?', p.pledge_id) : null;
+  const arr = p.arrival_at || p.waiting_at;
+  const v = {
+    食堂: cn ? cn.name : '', 批次: b ? b.code + (p.batch_candidate ? '（待确认）' : '') : '未定', 快递: p.courier, 运单号: p.waybill,
+    取件点: p.pickup_place, 到站日期: arr ? D.fmtDay(new Date(arr)) : '', 到站天数: p.status === '待取' ? D.daysSince(arr) : '', 状态: p.status,
+    登记的物资和数量: J(p.items).map(D.fmtQty).join('、'), 实收的物资和数量: c ? J(c.items).map(D.fmtQty).join('、') : '',
+    差异说明: [p.mismatch_note, p.problem_note].filter(Boolean).join('；'),
+    捐赠人称呼: reg ? D.displayName(reg) : pl && pl.donor_name ? `${pl.donor_name}（接龙）` : '',
+    处理情况: [...D.flagsOf(p), ver && ver.conclusion ? `结论：${ver.conclusion}` : null].filter(Boolean).join('；') || (p.status === '核对过' ? '已核对' : ''),
+  };
+  return cols.map(k => v[k] ?? '');
+}
+on('GET', '/api/center/export/:list', (req, { list }) => {
+  needCenter(req);
+  const E = EXPORTS[list]; if (!E) throw httpErr(404, '没有这张清单');
+  let pk; let name = E.title;
+  if (list === 'waiting') pk = db.all(`SELECT * FROM packages WHERE status = '待取'`).sort((a, b) => D.daysSince(b.arrival_at || b.waiting_at) - D.daysSince(a.arrival_at || a.waiting_at));
+  else if (list === 'mismatch') pk = db.all('SELECT * FROM packages WHERE flag_mismatch = 1 OR flag_problem = 1 ORDER BY id');
+  else if (list === 'unclaimed') pk = db.all('SELECT * FROM packages WHERE flag_unclaimed = 1 ORDER BY id');
+  else {
+    const b = db.get('SELECT * FROM batches WHERE id = ?', +new URL(req.url, 'http://x').searchParams.get('batch'));
+    if (!b) throw httpErr(404, '没有这一批');
+    pk = db.all('SELECT * FROM packages WHERE batch_id = ? OR (batch_id IS NULL AND canteen_id = ?) ORDER BY id', b.id, b.canteen_id);
+    name = `${E.title}_${b.code}`;
+  }
+  return { _file: { name: `${name}_${today()}.csv`, type: 'text/csv; charset=utf-8', body: D.toCsv(E.cols, pk.map(p => exportRow(p, E.cols))) } };
 });
 
 // ---------- 静态页面 ----------
@@ -933,6 +1101,9 @@ const server = http.createServer(async (req, res) => {
       if (!r) throw httpErr(404, '没有这个接口');
       const body = req.method === 'POST' ? await readBody(req) : {};
       const out = await r.fn(req, p.match(r.re).groups || {}, body);
+      if (out && out._file) {
+        return send(res, 200, out._file.body, { 'Content-Type': out._file.type, 'Content-Disposition': `attachment; filename="export.csv"; filename*=UTF-8''${encodeURIComponent(out._file.name)}` });
+      }
       const cookie = out && out._cookie;
       if (cookie) delete out._cookie;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');

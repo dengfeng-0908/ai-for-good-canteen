@@ -3,7 +3,7 @@
 
 const STEPS = ['在路上', '待取', '已取', '已清点', '核对过'];
 const STEP_COL = { 在路上: 'in_transit_at', 待取: 'waiting_at', 已取: 'picked_at', 已清点: 'counted_at', 核对过: 'verified_at' };
-const REASONS = ['少了', '多了', '破损', '东西不一样', '规格不一样', '临期或过期', '找不到对应的认捐', '其他'];
+const REASONS = ['少了', '多了', '单位不同', '破损', '东西不一样', '规格不一样', '临期或过期', '找不到对应的认捐', '其他'];
 const ANON = '一位爱心人士';
 const TZ = 'Asia/Shanghai';
 
@@ -274,12 +274,97 @@ function receiptText(db, p, baseUrl) {
 }
 
 // ---------- 草稿 ----------
+// 收件信息拼成一行：能直接粘到购物软件的地址栏
+function recvLine(batch) {
+  return [batch.recv_name, batch.recv_phone, batch.recv_address].map(x => (x || '').trim()).filter(Boolean).join(' ');
+}
+// 「2026-12-10」写成「12月10日」，群里平常这么说；别的写法原样留着
+function plainDate(s) {
+  const m = /^\d{4}-(\d{1,2})-(\d{1,2})$/.exec(String(s).trim());
+  return m ? `${+m[1]}月${+m[2]}日` : s;
+}
 function noticeDraft(batch, canteen, baseUrl) {
   const demand = JSON.parse(batch.demand).map(d => `${d.name} ${d.qty} ${d.unit}`).join('、');
   const ben = batch.beneficiaries ? `受益长辈 ${batch.beneficiaries} 位，` : '';
-  return `【${batch.code}】${canteen.name}筹物\n${ben}需要：${demand}。\n` +
-    (batch.arrive_window ? `建议寄达：${batch.arrive_window}。` : '') + (batch.deadline ? `接龙截止：${batch.deadline}。\n` : '') +
-    `请在接龙表里填，或在本群接龙。寄出后点这个链接登记一下，包裹到没到、用在哪，都能在这里看到：${baseUrl}/b/${batch.slug}`;
+  const time = [batch.arrive_window ? `建议寄达：${batch.arrive_window}。` : '', batch.deadline ? `接龙截止：${plainDate(batch.deadline)}。` : ''].join('');
+  return [`【${batch.code}】${canteen.name}筹物`, `${ben}需要：${demand}。`, time || null,
+    batch.recv_address ? `寄到：${recvLine(batch)}（志愿者取回后送到食堂）` : null,
+    `请在接龙表里填，或在本群接龙。寄出后点这个链接登记一下，包裹到没到、用在哪，都能在这里看到：${baseUrl}/b/${batch.slug}`].filter(Boolean).join('\n');
+}
+// 到货清单（入库单）：一趟清点里这一批的包裹，只用核对过的实收；同名、同单位、同规格的加在一起
+function arrivalDraft(db, trip, batch, pkgs, baseUrl) {
+  const cn = db.get('SELECT name FROM canteens WHERE id = ?', batch.canteen_id);
+  const sum = new Map(); const names = [];
+  for (const p of pkgs) {
+    const c = db.get('SELECT items FROM counts WHERE package_id = ?', p.id);
+    for (const it of c ? JSON.parse(c.items) : []) {
+      if (!(Number(it.qty) > 0)) continue;
+      const k = [it.name, it.unit || '', it.spec || ''].join('|');
+      const o = sum.get(k) || { name: it.name, unit: it.unit, spec: it.spec, qty: 0 };
+      o.qty += Number(it.qty); sum.set(k, o);
+    }
+    // 致谢：登记的称呼（匿名的写「一位爱心人士」）；没登记、认领到接龙的，用接龙里的名称（群里本来就公开）
+    const reg = p.registration_id ? db.get('SELECT display_name, anonymous FROM registrations WHERE id = ?', p.registration_id) : null;
+    const pl = !reg && p.pledge_id ? db.get('SELECT donor_name FROM pledges WHERE id = ?', p.pledge_id) : null;
+    const who = reg ? displayName(reg) : pl && pl.donor_name ? pl.donor_name : null;
+    if (who && !names.includes(who)) names.push(who);
+  }
+  const items = [...sum.values()].map(fmtQty).join('、') || '（没有数出东西）';
+  return `${fmtDate(trip.confirmed_at)}${cn.name}收到：${items}。感谢${names.length ? names.join('、') : '各位爱心人士'}。照片和进度：${baseUrl}/b/${batch.slug}`;
+}
+// 累计公示：需要、认捐、实收（只算核对过的）。单位不同的原样列出，不硬换算。
+// 认捐比实收多出来的分两种说：核对过、实收比登记少的，才写「差的 N 还在查」；其余的是还在路上或等清点，不能写成像丢了
+function summaryDraft(db, batch, baseUrl, now = new Date()) {
+  const s = summarize(db, batch);
+  const demand = JSON.parse(batch.demand);
+  // 核对过的包裹里，清点时标了「和登记不一样」、实收比登记少的，少多少（按需求行、清点的单位分开记）
+  const lack = s.lines.map(() => new Map());
+  for (const p of db.all(`SELECT p.items reg, c.items got FROM packages p JOIN counts c ON c.package_id = p.id WHERE p.batch_id = ? AND p.status = '核对过'`, batch.id)) {
+    const reg = JSON.parse(p.reg);
+    for (const it of JSON.parse(p.got)) {
+      if (!it.mismatch) continue;
+      const e = reg.find(x => x.name && (x.name.includes(it.name) || it.name.includes(x.name)));
+      const i = matchDemand(it.name, demand);
+      const d = e ? Number(e.qty) - Number(it.qty) : 0;
+      if (i == null || !(d > 0)) continue;
+      const u = it.unit || demand[i].unit; lack[i].set(u, (lack[i].get(u) || 0) + d);
+    }
+  }
+  const parts = s.lines.map((L, i) => {
+    let t = `${L.name}需要 ${L.qty} ${L.unit}，认捐 ${L.pledged} ${L.unit}`;
+    if (L.otherUnits.length) t += `，另认捐 ${L.otherUnits.map(fmtQtyNoName).join('、')}`;
+    t += `，实收 ${L.arrived} ${L.unit}`;
+    if (L.arrivedOther.length) t += `，另收到 ${L.arrivedOther.map(fmtQtyNoName).join('、')}`;
+    const gap = Math.max(0, L.pledged - L.arrived);
+    const bad = Math.min(gap, lack[i].get(L.unit) || 0);
+    if (L.otherUnits.length || L.arrivedOther.length) {
+      // 单位混着，数不好算，只说有没有：按单位分开比认捐和实收
+      const left = new Map([[L.unit, gap - bad]]);
+      for (const o of L.otherUnits) if (o.unit) left.set(o.unit, (left.get(o.unit) || 0) + (Number(o.qty) || 0));
+      for (const o of L.arrivedOther) if (left.has(o.unit)) left.set(o.unit, left.get(o.unit) - (Number(o.qty) || 0));
+      for (const [u, n] of lack[i]) if (u !== L.unit && left.has(u)) left.set(u, left.get(u) - n);
+      if ([...lack[i].values()].some(n => n > 0)) t += '，有对不上的还在查';
+      if ([...left.values()].some(n => n > 0)) t += '，还有的在路上或等清点';
+    } else {
+      if (bad > 0) t += `，差的 ${bad} ${L.unit}还在查`;
+      if (gap > bad) t += `，还有 ${gap - bad} ${L.unit}在路上或等清点`;
+    }
+    return t;
+  });
+  return `${batch.code} 截至 ${fmtDate(now.toISOString())}：${parts.join('；')}。每个包裹的记录：${baseUrl}/b/${batch.slug}`;
+}
+
+// ---------- 导出表格 ----------
+// CSV：UTF-8 带 BOM（WPS、Excel 直接打开不乱码）。以 = + - @ 开头的格子前面加 '，免得表格软件当公式执行；
+// 很长的纯数字（运单号）前面加制表符，免得被显示成科学计数法、丢掉后几位
+function csvCell(v) {
+  let s = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  else if (/^\d{11,}$/.test(s)) s = '\t' + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function toCsv(header, rows) {
+  return '\uFEFF' + [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 function pickupReminder(volName, canteen, place, n, days, link) {
   return `${volName}，${canteen.village}这边${place}有 ${n} 个包裹，最早的已经到了 ${days} 天，方便时去取一趟。取件码在您的页面上：${link}`;
@@ -290,5 +375,5 @@ function httpErr(status, msg) { const e = new Error(msg); e.status = status; ret
 module.exports = {
   STEPS, STEP_COL, REASONS, ANON, daysSince, fmtDay, fmtDate, fmtTime, parseArrival, parseQty, fmtQty, fmtQtyNoName, cnNum,
   matchDemand, parseTsv, parseSheet, looksLikeTable, advance, setFlag, flagsOf, tail4, isTailOnly,
-  summarize, publicPackage, displayName, stepDates, receiptText, noticeDraft, pickupReminder, httpErr,
+  summarize, publicPackage, displayName, stepDates, receiptText, noticeDraft, recvLine, arrivalDraft, summaryDraft, toCsv, pickupReminder, httpErr,
 };
