@@ -180,7 +180,7 @@ async function main() {
   const yl = await ensureCanteen({ name: '云岭村长辈食堂', short: '云岭', village: '云岭村', address: '某某县某某镇云岭村便民服务点（示意）' });
   const ylVol = await C.post('/api/center/volunteers', { canteenId: yl, name: '赵老师（示意）', phone: '13700000000' });
   const YV = VV(ylVol.link.split('/v/')[1]);
-  const yb = await C.post('/api/center/batches', { canteenId: yl, collectDate: '2026-11-20', beneficiaries: '28', demand: [{ name: '油', qty: 4, unit: '桶' }, { name: '米', qty: 4, unit: '袋' }] });
+  const yb = await C.post('/api/center/batches', { canteenId: yl, collectDate: '2026-11-20', deadline: '2026-11-25', beneficiaries: '28', demand: [{ name: '油', qty: 4, unit: '桶' }, { name: '米', qty: 4, unit: '袋' }] });
   const ys = yb.link.split('/b/')[1];
   for (const d of (await C.get('/api/center/drafts')).filter(x => x.kind === '筹物通知' && !x.sent_at && x.code === yb.code)) await C.post(`/api/center/draft/${d.id}/sent`, {});
   const shan = await register(ys, null, { packages: [
