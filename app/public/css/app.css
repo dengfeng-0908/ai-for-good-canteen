@@ -511,7 +511,26 @@ details.timeline > summary::-webkit-details-marker { display: none; }
 /* 总览：中间待办四卡 + 进行中批次；右栏「最近处理」（宽于 1400px 时，窄了放到最下面） */
 .ov { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .ov-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-@media (min-width: 1400px) { .ov { grid-template-columns: minmax(0, 1fr) 284px; } .recent { position: sticky; top: 16px; } }
+/* 中心宽屏：示意横条钉在顶上；左侧栏、中间第一张卡、右栏「最近处理」顶边对齐，侧栏和右栏同高，滚动时上下边都不动（右栏条目多了在卡片里滚） */
+body.wide { --bar-h: 0px; }
+body.wide:has(> .demo-bar) { --bar-h: 28px; }
+@media (min-width: 1100px) {
+  body.wide > .demo-bar { position: sticky; top: 0; z-index: 40; height: var(--bar-h); line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shell > .page { padding-top: 0; }
+  .side { top: calc(var(--bar-h) + 16px); height: calc(100vh - var(--bar-h) - 32px); min-height: 0; }
+  .side-body { min-height: 0; overflow-y: auto; }
+}
+/* 「最近处理」画两份：宽于 1400px 时用 .shell 第三列那份（和侧栏同样钉住、同高），窄了用总览最下面那份 */
+.shell > .recent.rail { display: none; }
+@media (min-width: 1400px) {
+  .shell.has-rail { grid-template-columns: 248px minmax(0, 1fr) 284px; }
+  .shell > .recent.rail { display: flex; position: sticky; top: calc(var(--bar-h) + 16px); height: calc(100vh - var(--bar-h) - 32px); min-height: 0; }
+  .shell.has-rail .ov .recent.inline { display: none; }
+  .recent.rail .recent-list { flex: 1; min-height: 0; overflow-y: auto; }
+  .recent.rail .recent-all { margin-top: auto; }
+}
+/* 「现在要处理」和别的块一样是白卡片、标题在卡片里；里面四张待办卡改成描边小卡 */
+.todo-wrap .todo-card { box-shadow: inset 0 0 0 1px var(--line-strong); border-radius: 18px; }
 .page-h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; }
 @media (max-width: 767px) { .page-h1 { font-size: 26px; } }
 .todo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
@@ -748,6 +767,7 @@ input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline: 2
 /* 位移与缩放微动效：仅在未设减少动态效果且非 .no-fx 时生效（140–180ms） */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   html:not(.no-fx) .todo-card:hover, html:not(.no-fx) .list-card:hover, html:not(.no-fx) .draft-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-card-hover); }
+  html:not(.no-fx) .todo-wrap .todo-card:hover { box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-card-hover); }
   html:not(.no-fx) .big-entry:hover { transform: translateY(-2px); }
   html:not(.no-fx) .big-entry:active { transform: scale(.985); }
   html:not(.no-fx) .todo-card:hover .arr, html:not(.no-fx) .table tr.click:hover .arr, html:not(.no-fx) .list-card:hover .arr,

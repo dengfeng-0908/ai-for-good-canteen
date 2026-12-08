@@ -30,10 +30,12 @@ function side(cur) {
   return el;
 }
 let lastCur = '#/';
-const show = (cur, ...kids) => {
+const show = (cur, ...kids) => layout(cur, null, kids);
+// rail：总览的「最近处理」。宽屏时和侧栏一样是 .shell 的一列，滚到底也和侧栏上下对齐
+const layout = (cur, rail, kids) => {
   lastCur = cur;
   clearToast();
-  mount(app, h('div.shell', {}, side(cur), h('main.page', {}, ME && ME.recognizerNote ? h('div.note.warn', {}, ME.recognizerNote) : null, kids)));
+  mount(app, h('div.shell', { class: rail ? 'has-rail' : null }, side(cur), h('main.page', {}, ME && ME.recognizerNote ? h('div.note.warn', {}, ME.recognizerNote) : null, kids), rail));
 };
 const head = (title, sub, right) => h('div.section-head', {}, h('h1', {}, title), sub ? h('span.sub', {}, sub) : null, right ? h('span.right', {}, right) : null);
 const backBtn = fallback => h('button.back-btn', { type: 'button', onclick: () => (history.length > 1 ? history.back() : (location.hash = fallback)) }, '返回');
@@ -77,15 +79,14 @@ async function overview() {
     h('div.todo-top', {}, tile(ico, n ? `lg ${tone === 'green' ? '' : tone}` : 'lg gray'), h('div.n', {}, n)),
     h('div.lbl', {}, lbl), h('div.d', {}, n ? desc : '暂时没有'));
   const canteens = new Set(o.batches.map(b => b.canteen)).size;
-  show('#/',
+  layout('#/', recentCard(H.items, true), [
     h('div.ov', {},
       h('div.ov-main', {},
-        h('h1.page-h1', {}, '现在要处理'),
-        h('section.todo-grid', {},
+        h('section.card.todo-wrap', {}, h('h2', {}, '现在要处理'), h('div.todo-grid', {},
           todo('red', 'truck', '到站满 3 天没人取', L.noPickup.length, oldest ? `${oldest.pickup_place || '取件点'}最早一件已放 ${oldest.days} 天` : '已到站 3 天以上，还没人取', '#/lists/nopickup'),
           todo('amber', 'triangle-alert', '对不上 / 有问题', L.mismatch.length, [nMis ? `${nMis} 件数量对不上` : null, nProb ? `${nProb} 件驿站没找到或有问题` : null].filter(Boolean).join('，'), '#/lists/mismatch'),
           todo('slate', 'package-search', '无主包裹待认领', L.unclaimed.length, '没人登记的包裹，定一下归哪一批', '#/lists/unclaimed'),
-          todo('green', 'clipboard-check', '已清点待核对', toVerify, verifyBatches.length > 1 ? `分在 ${verifyBatches.length} 批里，点了先看 ${verifyBatch.code}` : '食堂已确认收到，核对后出回执', verifyBatch ? `#/batch/${verifyBatch.id}/packages/verify` : '#/')),
+          todo('green', 'clipboard-check', '已清点待核对', toVerify, verifyBatches.length > 1 ? `分在 ${verifyBatches.length} 批里，点了先看 ${verifyBatch.code}` : '食堂已确认收到，核对后出回执', verifyBatch ? `#/batch/${verifyBatch.id}/packages/verify` : '#/'))),
         o.unassignedPackages ? h('div.note.warn', {}, `还有 ${o.unassignedPackages} 个包裹没定是哪一批，核对时会让您选。`) : null,
         o.batches.length ? h('section.card.flush', {},
           h('div.card-title', {}, h('h2', {}, '进行中的筹物批次'), h('span.sub', {}, `${o.batches.length} 批 · ${canteens} 家食堂`)),
@@ -111,14 +112,14 @@ async function overview() {
             })))) : empty('还没有批次', '发布一批以后，捐赠人链接和筹物通知会自动写好。', h('a.btn', { href: '#/new' }, '＋ 发布新批次')),
         canteenTotals(o.canteenTotals, o.batches)),
       recentCard(H.items)),
-    usageFooter(o.usage));
+    usageFooter(o.usage)]);
 }
 // 右栏「最近处理」（条目样式借样张 C2）：取「处理过的」最近 6 条，时间 + 一句话 + 右上角小胶囊，点了看这个包裹
 const RECENT_KIND = [[/^认领/, '认领', 'green'], [/^核对/, '核对', 'green'], [/^清除/, '解决', 'amber'], [/^(代标|取走)/, '取走', '']];
-function recentCard(items) {
+function recentCard(items, rail = false) {
   const n = new Date(); const bj = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric' }).formatToParts(n);
   const today = `${+bj.find(x => x.type === 'month').value}-${+bj.find(x => x.type === 'day').value}`;
-  return h('aside.card.recent', {}, h('h2', {}, '最近处理'),
+  return h('aside.card.recent', { class: rail ? 'rail' : 'inline' }, h('h2', {}, '最近处理'),
     items.length ? h('div.recent-list', {}, items.slice(0, 6).map(x => {
       const k = RECENT_KIND.find(([re]) => re.test(x.what[0])) || [null, '处理', ''];
       const [day, time] = x.at.split(' ');
