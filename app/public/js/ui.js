@@ -225,8 +225,13 @@ export const PKG_FIELDS = [
 const ITEM_FIELDS = [['name', '品名'], ['qty', '数量'], ['unit', '单位'], ['spec', '规格']];
 const ITEM_PH = { name: '如 菜籽油', qty: '如 2', unit: '如 桶、袋', spec: '如 5L、10kg' };
 
+// 收货的村和食堂、件数：订单截图上常常本来就没有，空着也不影响登记；模型读出了值又拿不准时才标橙，没读到就不问，想填的在「修改」里填
+const OPTIONAL_PKG = new Set(['dest', 'piece']);
 export function cardEditor(card, { pkgFields = PKG_FIELDS, withItems = true, big = false } = {}) {
-  const unc = new Set(card.uncertain || []);
+  const unc = new Set((card.uncertain || []).filter(u => {
+    const m = u.match(/^packages\.(\d+)\.(\w+)$/);
+    return !(m && OPTIONAL_PKG.has(m[2]) && !(card.packages || [])[+m[1]]?.[m[2]]);
+  }));
   const state = { packages: (card.packages || []).map(p => ({ ...p })), items: (card.items || []).map(i => ({ ...i })) };
   if (!state.packages.length) state.packages.push({});
   if (state.packages.length === 1) state.items.forEach((it, i) => { if (it.pkg == null && !unc.has(`items.${i}.pkg`)) it.pkg = 0; });

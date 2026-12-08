@@ -338,7 +338,7 @@ function importPreview(id, r, out) {
       if (x.dupWeb) x.skip = true;
       const tr = h('tr', { class: x.dupWeb ? 'warn-row' : '' }, [['donor', '捐赠人'], ['item', '物品'], ['qty', '数量'], ['unit', '单位'], ['spec', '规格']].map(([k, l]) => {
         const inp = h('input', { value: x[k] ?? '', class: x.uncertain.includes(k) ? 'warn' : null });
-        inp.addEventListener('input', () => { x[k] = inp.value.trim(); inp.classList.remove('warn'); });
+        inp.addEventListener('input', () => { x[k] = inp.value.trim(); inp.classList.remove('warn'); x.uncertain = x.uncertain.filter(u => u !== k); });
         return td(l, inp);
       }), h('td.act', {}, x.dupWeb ? dupCheck(x) : null, h('button.btn.ghost.sm', { type: 'button', onclick: () => { rows.splice(rows.indexOf(x), 1); tr.remove(); } }, '删')));
       tbody.append(tr); if (!rows.includes(x)) rows.push(x);
@@ -359,6 +359,7 @@ function importPreview(id, r, out) {
   const picks = r.groups.map(g => ({ g, on: g.matchesBatch }));
   mount(out, h('div.stack', {},
     h('p', {}, `这张表里有 ${r.groups.length} 组：`, r.groups.map(g => `${g.canteen} ${g.date}`).join('、'), '。「寄送地址和收件人」那一列不导入。'),
+    h('p.small.muted', {}, '标橙的格子没读准，可以直接改；改的是导入的记录，在线表本身不变。以后表里这一行没动过，再粘一次会标「已导入」，不会盖掉你改的。'),
     picks.map(pk => {
       const g = pk.g;
       const cb = h('input', { type: 'checkbox', checked: pk.on ? true : null });
@@ -367,9 +368,8 @@ function importPreview(id, r, out) {
       return h('div.card', {}, h('label.check', {}, cb, h('b', {}, `${g.canteen} ${g.date}`), h('span.muted', {}, g.matchesBatch ? '（就是这一批）' : '（不是这家食堂，demo 不导入）')),
         g.totalWarning ? h('div.note.warn', {}, g.totalWarning) : h('div.small.muted', {}, `合计 ${g.computedTotal}，和表格里的「已填数量合计」一致`),
         g.newDemand.length ? h('div.small', {}, '这批的需求里还没有：', g.newDemand.map(x => `${x.name} ${x.raw}`).join('、'), '，导入时一起加进需求。') : null,
-        h('div.card.flush', {}, h('table.table.cards', {}, h('thead', {}, h('tr', {}, ['', '捐赠人', '物品', '捐赠数量', '读成'].map(t => h('th', {}, t)))),
-          h('tbody', {}, g.rows.map(x => (x.dupWeb && (x.skip = true), h('tr', { class: x.uncertain.length || x.dupWeb ? 'warn-row' : '' }, h('td', {}, h('span.tag', { class: x.change === '已导入' ? 'ok' : 'pickup' }, x.change), x.dupWeb ? dupCheck(x) : null), td('捐赠人', x.donor), td('物品', x.item),
-            td('数量', x.qty_raw, x.oldQty ? h('span.muted', {}, `（原来 ${x.oldQty}）`) : null), td('读成', `${x.qty ?? '?'} ${x.unit || ''}${x.spec ? '（' + x.spec + '）' : ''}`))))))),
+        h('div.card.flush', {}, h('table.table.cards', {}, h('thead', {}, h('tr', {}, ['', '捐赠人', '物品', '表里写的', '数量', '单位', '规格'].map(t => h('th', {}, t)))),
+          h('tbody', {}, g.rows.map(sheetRow)))),
         g.removed.length ? h('div.note.bad', {}, '表格里删掉了：', g.removed.map(x => `${x.donor} ${x.item} ${x.qty_raw}`).join('、'), '，确认后从认捐里去掉。') : null,
         h('div.small.muted', {}, `新增或改动 ${news.length} 行，已导入过 ${g.rows.length - news.length} 行（不会重复记）。`));
     }),
@@ -379,6 +379,24 @@ function importPreview(id, r, out) {
       const c = await api.importCommit(id, { source: 'table', rows: on.flatMap(g => g.rows.filter(x => !x.skip)), removeIds: on.flatMap(g => g.removed.map(x => x.id)), newDemand: on.flatMap(g => g.newDemand) });
       await route(); toast(`新增 ${c.added}，改动 ${c.changed}，去掉 ${c.removed}`);
     }, e.currentTarget) }, '确认导入'))));
+}
+// 在线表预览的一行：没导入过的行，捐赠人、物品、数量、单位、规格都能原位改（表里写的原文留着对照）。
+// 再粘同一张表时按原文判断改没改，所以表里没动过的行标「已导入」，不会盖掉这里改的
+function sheetRow(x) {
+  if (x.dupWeb) x.skip = true;
+  const tag = h('td', {}, h('span.tag', { class: x.change === '已导入' ? 'ok' : 'pickup' }, x.change), x.dupWeb ? dupCheck(x) : null);
+  const raw = td('表里写的', x.qty_raw, x.oldQty ? h('span.muted', {}, `（原来 ${x.oldQty}）`) : null);
+  const cls = x.uncertain.length || x.dupWeb ? 'warn-row' : '';
+  if (x.change === '已导入') return h('tr', { class: cls }, tag, td('捐赠人', x.donor), td('物品', x.item), raw, td('数量', x.qty ?? '?'), td('单位', x.unit || ''), td('规格', x.spec || ''));
+  const cell = (k, l, w) => {
+    const inp = h('input', { value: x[k] ?? '', class: x.uncertain.includes(k) ? 'warn' : null, style: w ? `width:${w}` : null, 'aria-label': l, inputmode: k === 'qty' ? 'decimal' : null });
+    inp.addEventListener('input', () => {
+      x[k] = inp.value.trim(); inp.classList.remove('warn'); x.uncertain = x.uncertain.filter(u => u !== k);
+      if (k === 'item') x.demand_idx = null; // 物品改了，导入时按新名字重新对需求
+    });
+    return td(l, inp);
+  };
+  return h('tr', { class: cls }, tag, cell('donor', '捐赠人'), cell('item', '物品'), raw, cell('qty', '数量', '72px'), cell('unit', '单位', '64px'), cell('spec', '规格'));
 }
 // 导入预览里「可能和网上认捐重复」的那一行：默认不勾，勾上才导入
 function dupCheck(x) {
