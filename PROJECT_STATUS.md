@@ -32,5 +32,5 @@
 - 示意样例：`samples/`，`truth.json` 是标准答案。公开演示、Pitch 截图和公开评测都用它。
 - 测试：[docs/test-record.md](docs/test-record.md)，验收自查原始记录在 `docs/test/`。
 - 机构材料、访谈原始记录、评审会纪要：`materials/`（本机，不进 git）。`materials/wechat/merged-records/` 里的截图没完全脱敏，只能留在本机。
-- 12-08 晚收纳进 `materials/` 的：终稿文件夹和 Windows 压缩包在 `submission/`；原先 `~/Projects/canteen-gemini` 工作树里的 Gemini 任务书和设计意见在 `gemini-inputs/`（工作树已移除，`gemini` 分支还在、已全部并进 demo）；12-07 的界面设计参考图在 `design-refs/`。桌面那份「需求访谈」和 `briefing/` 逐字节相同，放进了废纸篓。
+- 12-08 晚收纳进 `materials/` 的：终稿文件夹和 Windows 压缩包在 `submission/`（终稿文件夹里另有从线上使用说明导出的 `产品文档_使用说明.pdf` 和 `迭代记录.txt`，表单要传文件时用；压缩包是发出去的那版，没有这两个）；原先 `~/Projects/canteen-gemini` 工作树里的 Gemini 任务书和设计意见在 `gemini-inputs/`（工作树已移除，`gemini` 分支还在、已全部并进 demo）；12-07 的界面设计参考图在 `design-refs/`。桌面那份「需求访谈」和 `briefing/` 逐字节相同，放进了废纸篓。
 - 派活任务书和复核结论：`.local-state/handoff/`（本机）。小克2 在 VPS 上用 `~/tasks/*.sh` 起。
