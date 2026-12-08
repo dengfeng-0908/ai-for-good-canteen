@@ -223,29 +223,18 @@ function staffPackage(p, withPhone) {
   return o;
 }
 
-// ---------- 认捐候选 ----------
-function pledgeCandidates(p) {
-  if (!p.batch_id) return [];
-  const pledges = db.all('SELECT * FROM pledges WHERE batch_id = ? AND deleted = 0', p.batch_id);
-  const reg = p.registration_id ? db.get('SELECT * FROM registrations WHERE id = ?', p.registration_id) : null;
+// ---------- 没人登记的包裹归哪一批 ----------
+// 认捐只是前期意向，包裹不再对到某一条认捐上；没人登记的包裹只要定归哪一批。
+// 候选是这家食堂在筹的几批：包裹里的东西（清点过用实收，没清点用登记）还没筹满的排前面，都满了的排后面，由中心定
+function batchCandidates(p) {
   const c = db.get('SELECT items FROM counts WHERE package_id = ?', p.id);
-  const names = [...J(p.items), ...(c ? J(c.items) : [])].map(i => i.name).filter(Boolean);
-  const qtyItems = c ? J(c.items) : J(p.items); // 比数量：清点过的用实收，没清点的用登记
-  const out = [];
-  for (const pl of pledges) {
-    // 只推品类对得上的：同一个人认捐的别的东西排在前面，会让人点错「用这条」
-    if (!names.some(n => pl.item && (n.includes(pl.item) || pl.item.includes(n) || sharesKeyChar(n, pl.item)))) continue;
-    let score = 1; const why = ['物品像'];
-    if (reg && reg.display_name && pl.donor_name && reg.display_name === pl.donor_name) { score += 2; why.unshift('称呼一样'); }
-    out.push({ id: pl.id, donor: pl.donor_name, item: pl.item, qty: pl.qty, unit: pl.unit, spec: pl.spec, score, why: why.join('、'), gap: qtyGap(pl, qtyItems) });
-  }
-  // 分数一样时，数量越接近排越前（单位不同或没有数量的排后面）
-  return out.sort((a, b) => b.score - a.score || a.gap - b.gap).slice(0, 5).map(({ gap, ...o }) => o);
-}
-function qtyGap(pl, items) {
-  const gaps = items.filter(i => pl.qty != null && i.qty != null && i.qty !== '' && i.unit && i.unit === pl.unit && i.name && pl.item && (i.name.includes(pl.item) || pl.item.includes(i.name) || sharesKeyChar(i.name, pl.item)))
-    .map(i => Math.abs(Number(i.qty) - pl.qty)).filter(Number.isFinite);
-  return gaps.length ? Math.min(...gaps) : Infinity;
+  const names = (c ? J(c.items) : J(p.items)).map(i => i.name).filter(Boolean);
+  const out = db.all(`SELECT * FROM batches WHERE canteen_id = ? AND status = '进行中' ORDER BY published_at DESC`, p.canteen_id).map(b => {
+    const lines = D.summarize(db, b).lines;
+    const short = lines.filter(L => L.short > 0 && (!names.length || names.some(n => n.includes(L.name) || L.name.includes(n) || sharesKeyChar(n, L.name))));
+    return { id: b.id, code: b.code, short: short.length, why: short.length ? short.map(L => `${L.name}还差 ${L.short} ${L.unit}`).join('、') : names.length ? '这几样已经筹满' : '已经筹满' };
+  });
+  return out.sort((a, b) => (b.short > 0) - (a.short > 0)).map(({ short, ...o }) => ({ ...o, full: !short }));
 }
 // 同品类：按名字里的关键字归类，酱油单算一类（不然「酱油」和「花生油」都带「油」会被当成一类）
 function sharesKeyChar(a, b) {
@@ -277,7 +266,7 @@ function lists() {
         reminder: v ? D.pickupReminder(v.name, canteens[p.canteen_id], p.pickup_place || '取件点', samePlace, days, `${BASE_URL}/v/${v.token}`) : null,
       };
     }).sort((a, b) => b.days - a.days);
-  const unclaimed = all.filter(p => p.flag_unclaimed).map(p => ({ ...staffPackage(p, true), candidates: pledgeCandidates(p) }));
+  const unclaimed = all.filter(p => p.flag_unclaimed).map(p => ({ ...staffPackage(p, true), candidates: batchCandidates(p) }));
   const mismatch = all.filter(p => p.flag_mismatch || p.flag_problem).map(p => {
     const c = db.get('SELECT * FROM counts WHERE package_id = ?', p.id);
     return { ...staffPackage(p, true), counted: c ? J(c.items) : null, photos: photosOf(p.id, true) };
@@ -421,6 +410,9 @@ on('POST', '/api/pub/batch/:slug/register', (req, { slug }, body) => {
   const token = /^[\w-]{16,40}$/.test(body.donorToken || '') ? body.donorToken : rid();
   const actor = center ? { role: '中心', name: '中心转入' } : { role: '捐赠人', name: body.anonymous ? D.ANON : str(body.name, 20) };
   const photoIds = (body.photoIds || []).map(Number);
+  // 之前认捐过吗：false = 没认捐、直接买的，登记的物品算进认捐进度；true = 认捐过，不再加；不传 = 没问（老调用方），不加
+  const direct = body.pledgedBefore === false;
+  const demand = J(b.demand);
   const out = db.tx(() => {
     const cn = db.get('SELECT * FROM canteens WHERE id = ?', b.canteen_id);
     const r = db.run(`INSERT INTO registrations (batch_id, display_name, anonymous, tail_hmac, tail_enc, note, card_raw, card_final, source, donor_token, created_at)
@@ -430,7 +422,22 @@ on('POST', '/api/pub/batch/:slug/register', (req, { slug }, body) => {
     const regId = Number(r.lastInsertRowid);
     db.audit(actor, 'registration', regId, 'create', null, `${pkgsIn.length} 个包裹`, body.rawCard ? '模型读出后人确认' : '人填');
     for (const id of photoIds) db.run('UPDATE photos SET registration_id = ? WHERE id = ? AND batch_id = ? AND registration_id IS NULL', regId, id, b.id);
-    const created = []; const warnings = [];
+    const created = []; const warnings = []; const counted = []; const toConvert = []; const notCounted = []; let again = 0;
+    // 没认捐过的：每样对得上需求、写了数量的，记成一条「直接登记」的认捐，进度马上算进去；同一个包裹以前登记过的不再加
+    const countIn = items => {
+      if (!direct) return;
+      for (const it of items) {
+        const di = D.matchDemand(it.name, demand); const q = Number(it.qty);
+        if (di == null || !(it.qty !== '' && q > 0)) { notCounted.push(it.name || '没写品名的一样'); continue; }
+        const unit = it.unit || demand[di].unit;
+        const who = body.anonymous ? D.ANON : str(body.name, 20) || D.ANON;
+        const x = db.run(`INSERT INTO pledges (batch_id, round, source, raw_line, donor_name, item, qty_raw, qty, unit, spec, demand_idx, uncertain, confirmed, imported_at, registration_id)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`, b.id, b.round, '直接登记', '登记时说没认捐过，直接买的', who, it.name, `${it.qty}${unit}`, q, unit, it.spec || null, di, '[]', db.now(), regId);
+        db.audit(actor, 'pledge', Number(x.lastInsertRowid), 'create', null, `${who} ${it.name} ${q}${unit}`, '直接登记');
+        // 单位和需求不同的（需求按斤、登记写袋）：记下了，但要中心折算以后才算进进度条
+        (unit === demand[di].unit ? counted : toConvert).push(`${demand[di].name} ${q} ${unit}`);
+      }
+    };
     pkgsIn.forEach((x, i) => {
       const info = cleanPkgInfo(x, new Date(), center ? '中心转入的截图' : '捐赠人截图');
       const items = itemsIn.filter(it => it.pkg === i || (pkgsIn.length === 1 && it.pkg == null)).map(({ pkg, ...rest }) => rest);
@@ -438,18 +445,19 @@ on('POST', '/api/pub/batch/:slug/register', (req, { slug }, body) => {
       let p = findSame(b.canteen_id, info.waybill, info.pickup_code, info.pickup_place, info.courier);
       if (p) {
         mergeInto(actor, p, info, 'registration');
-        if (!p.registration_id) { db.run('UPDATE packages SET registration_id = ?, items = ? WHERE id = ?', regId, JSON.stringify(items), p.id); db.audit(actor, 'package', p.id, 'registration_id', null, regId); }
+        if (!p.registration_id) { db.run('UPDATE packages SET registration_id = ?, items = ? WHERE id = ?', regId, JSON.stringify(items), p.id); db.audit(actor, 'package', p.id, 'registration_id', null, regId); countIn(items); } else if (direct) again++;
         if (p.flag_unclaimed) D.setFlag(db, actor, p, '待认领', false);
         p = pkgById(p.id);
       } else {
         p = createPackage(actor, { batch_id: b.id, candidate: info.dest && !info.dest.includes(cn.village) ? 1 : 0, canteen_id: b.canteen_id, registration_id: regId }, info, center ? '中心转入' : '捐赠人截图', items);
+        countIn(items);
       }
       for (const id of photoIds) db.run('UPDATE photos SET package_id = COALESCE(package_id, ?) WHERE id = ? AND registration_id = ?', p.id, id, regId);
       created.push(p);
     });
-    return { created, warnings };
+    return { created, warnings, counted, toConvert, notCounted, again };
   });
-  return { donorToken: token, packages: out.created.map(p => D.publicPackage(db, p)), warnings: out.warnings };
+  return { donorToken: token, packages: out.created.map(p => D.publicPackage(db, p)), warnings: out.warnings, counted: out.counted, toConvert: out.toConvert, notCounted: out.notCounted, again: out.again };
 });
 function donorView(regs) {
   const out = [];
@@ -560,7 +568,7 @@ on('GET', '/api/vol/trip', req => {
   const v = needVolunteer(req);
   const pk = db.all(`SELECT * FROM packages WHERE canteen_id = ? AND status = '已取' ORDER BY picked_at`, v.canteen_id);
   return {
-    reasons: D.REASONS.filter(r => r !== '找不到对应的认捐'), // 志愿者不知道有哪些认捐，这条留给中心
+    reasons: D.REASONS,
     packages: pk.map(p => {
       const c = db.get('SELECT * FROM counts WHERE package_id = ?', p.id);
       const reg = p.registration_id && db.get('SELECT card_final FROM registrations WHERE id = ?', p.registration_id);
@@ -811,11 +819,11 @@ on('POST', '/api/center/batch/:id/meta', (req, { id }, body) => {
     return { ok: true, changed: n };
   });
 });
-// 网上认捐乱填的：中心作废（不删，标 deleted，记操作记录），进度跟着回落
+// 网上认捐、登记时直接算进来的，乱填的：中心作废（不删，标 deleted，记操作记录），进度跟着回落
 on('POST', '/api/center/pledge/:id/void', (req, { id }) => {
   const a = needCenter(req);
   const p = db.get('SELECT * FROM pledges WHERE id = ? AND deleted = 0', +id); if (!p) throw httpErr(404, '没有这条认捐');
-  if (p.source !== '网上认捐') throw httpErr(409, '接龙导入的认捐在接龙表里改，再导入一次');
+  if (!['网上认捐', '直接登记'].includes(p.source)) throw httpErr(409, '接龙导入的认捐在接龙表里改，再导入一次');
   db.tx(() => { db.run('UPDATE pledges SET deleted = 1 WHERE id = ?', p.id); db.audit(a, 'pledge', p.id, 'deleted', 0, 1, '中心作废'); });
   return { ok: true };
 });
@@ -893,8 +901,8 @@ on('POST', '/api/center/batch/:id/import/preview', async (req, { id }, body) => 
   const demand = J(b.demand);
   const text = String(body.text || '').slice(0, 50000);
   if (!text.trim()) throw httpErr(400, '先粘贴内容');
-  // 同一批里已经有同称呼、同一样的网上认捐：可能是同一个人在网上认了又去接龙，标出来，默认不导入，中心自己定
-  const web = db.all(`SELECT donor_name, demand_idx FROM pledges WHERE batch_id = ? AND source = '网上认捐' AND deleted = 0`, b.id);
+  // 同一批里已经有同称呼、同一样的网上认捐（或登记时直接算进来的）：可能是同一个人在网上认了又去接龙，标出来，默认不导入，中心自己定
+  const web = db.all(`SELECT donor_name, demand_idx FROM pledges WHERE batch_id = ? AND source IN ('网上认捐', '直接登记') AND deleted = 0`, b.id);
   const dupWeb = (donor, di) => di != null && !!donor && web.some(w => w.demand_idx === di && w.donor_name === String(donor).trim());
   if (D.looksLikeTable(text)) {
     const groups = D.parseSheet(text);
@@ -1006,10 +1014,8 @@ on('GET', '/api/center/pkg/:id', (req, { id }) => {
     trip: trip ? { confirmer: trip.confirmer_name, at: D.fmtTime(trip.confirmed_at), dissent: J(trip.dissent)[p.id] || null } : null,
     verification: ver ? { ...ver, at: D.fmtTime(ver.at), public_photos: J(ver.public_photos) } : null,
     photos: photosOf(p.id, true),
-    candidates: pledgeCandidates(p),
-    // 认领、核对时可选的认捐：这家食堂各批的都列出来，本批的排前面
-    pledgeOptions: db.all(`SELECT pl.*, b.code FROM pledges pl JOIN batches b ON b.id = pl.batch_id WHERE b.canteen_id = ? AND pl.deleted = 0 ORDER BY (pl.batch_id = ?) DESC, pl.batch_id DESC, pl.id`, p.canteen_id, p.batch_id ?? -1)
-      .map(x => ({ id: x.id, code: x.code, donor: x.donor_name, item: x.item, qty: x.qty, unit: x.unit, spec: x.spec, qty_raw: x.qty_raw })),
+    // 没人登记的包裹归哪一批：这家食堂在筹的几批，还没筹满的排前面
+    candidates: p.flag_unclaimed ? batchCandidates(p) : [],
     editable: { fields: PKG_EDITABLE, pickupCode: ['在路上', '待取'].includes(p.status), items: !c },
     registrations: regs.map(r => ({ id: r.id, name: D.displayName(r), at: D.fmtTime(r.created_at) })),
     batches: db.all('SELECT id, code FROM batches WHERE canteen_id = ?', cn.id),
@@ -1091,18 +1097,16 @@ on('POST', '/api/center/pkg/:id/edit', (req, { id }, body) => {
     return { ok: true, changed: changes.length + (items ? 1 : 0) };
   });
 });
-// 认领：还没清点的「待认领」包裹也能先关联到一条认捐上
+// 认领：「待认领」的包裹（没人登记）定归哪一批，离开待认领。还没清点的也能先定
 on('POST', '/api/center/pkg/:id/claim', (req, { id }, body) => {
   const a = needCenter(req); const p = pkgById(id);
   if (!p.flag_unclaimed) throw httpErr(409, '这个包裹不在「待认领」里');
-  const pl = db.get('SELECT * FROM pledges WHERE id = ? AND deleted = 0', +body.pledgeId);
-  if (!pl) throw httpErr(400, '请选一条认捐');
-  const b = db.get('SELECT * FROM batches WHERE id = ?', pl.batch_id);
-  if (b.canteen_id !== p.canteen_id) throw httpErr(400, '这条认捐不是这家食堂的');
+  const b = db.get('SELECT * FROM batches WHERE id = ?', num(body.batchId) ?? -1);
+  if (!b) throw httpErr(400, '请选一批');
+  if (b.canteen_id !== p.canteen_id) throw httpErr(400, '这一批不是这家食堂的');
   return db.tx(() => {
-    if (p.batch_id !== b.id || p.batch_candidate) { db.run('UPDATE packages SET batch_id = ?, batch_candidate = 0 WHERE id = ?', b.id, p.id); db.audit(a, 'package', p.id, 'batch_id', p.batch_id, b.id, '中心认领'); }
-    db.run('UPDATE packages SET pledge_id = ? WHERE id = ?', pl.id, p.id);
-    db.audit(a, 'package', p.id, 'pledge_id', p.pledge_id, pl.id, '中心认领');
+    db.run('UPDATE packages SET batch_id = ?, batch_candidate = 0 WHERE id = ?', b.id, p.id);
+    db.audit(a, 'package', p.id, 'batch_id', p.batch_id, b.id, '中心认领');
     D.setFlag(db, a, p, '待认领', false);
     return { ok: true };
   });
@@ -1137,7 +1141,7 @@ function handled() {
   const ev = [];
   const who = x => (x.actor_name && x.actor_name !== x.role ? `${x.role} ${x.actor_name}` : x.role);
   for (const x of db.all(`SELECT * FROM audit WHERE entity = 'package' AND at >= ? AND (
-      (field = 'pledge_id' AND how = '中心认领') OR field = '清除「有问题」的原因' OR (field = 'status' AND after = '已取')) ORDER BY id`, since)) {
+      (field IN ('pledge_id', 'batch_id') AND how = '中心认领') OR field = '清除「有问题」的原因' OR (field = 'status' AND after = '已取')) ORDER BY id`, since)) {
     const p = pkgOf(x.entity_id); if (!p) continue;
     let what = null;
     if (x.field === 'pledge_id') {
@@ -1145,6 +1149,9 @@ function handled() {
       // 接龙原话里带单位（「两桶」）就照原话；只有数字的（「60」）用数量加单位
       const q = pl && (pl.qty_raw && /[^\d.\s]/.test(pl.qty_raw) ? pl.qty_raw : pl.qty != null ? `${pl.qty} ${pl.unit || ''}` : pl.qty_raw || '');
       what = pl ? `认领到 ${pl.donor_name || '？'} · ${pl.item || ''} ${q}`.trim() : '认领到一条认捐';
+    } else if (x.field === 'batch_id') {
+      const b = db.get('SELECT code FROM batches WHERE id = ?', +x.after);
+      what = `认领到 ${b ? b.code : '一批'}`;
     } else if (x.field === '清除「有问题」的原因') what = `清除「有问题」：${x.after}`;
     else if (x.how === '中心代标') what = '代标已取走（志愿者没在手机上点）';
     else {
@@ -1185,8 +1192,8 @@ on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
   if (p.status !== '已清点') throw httpErr(409, `这个包裹现在是「${p.status}」，清点完、食堂确认后才能核对`);
   const batchId = num(body.batchId) ?? p.batch_id;
   if (!batchId || !db.get('SELECT id FROM batches WHERE id = ? AND canteen_id = ?', batchId, p.canteen_id)) throw httpErr(400, '请定这个包裹属于哪一批');
-  const regId = num(body.registrationId); const pledgeId = body.pledgeId === undefined ? p.pledge_id : num(body.pledgeId);
-  if (p.flag_unclaimed && !regId && !pledgeId) throw httpErr(400, '待认领的包裹要先定归属（登记或认捐）才能核对');
+  // 包裹不再对到某条认捐上：以前关联过的照旧留着，不再改
+  const regId = num(body.registrationId); const pledgeId = p.pledge_id;
   const allowed = new Set(db.all(`SELECT id FROM photos WHERE package_id = ? AND kind IN ('goods','usage')`, p.id).map(x => x.id));
   const pub = (body.publicPhotoIds || []).map(Number).filter(x => allowed.has(x));
   const conclusion = str(body.conclusion, 300);
@@ -1194,12 +1201,12 @@ on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
   if (p.flag_mismatch && !keep && !conclusion) throw httpErr(400, '数量对不上的包裹，要么留在清单里，要么写一句结论');
   return db.tx(() => verifyOne(a, p, { batchId, regId, pledgeId, pub, allowed, keep, conclusion }));
 });
-// 核对一件：定批次、登记、认捐，清掉标记，设照片公开，记核对，推进到「核对过」，写回执和到货清单。调用方开事务
+// 核对一件：定批次、登记，清掉标记，设照片公开，记核对，推进到「核对过」，写回执和到货清单。调用方开事务
 function verifyOne(a, p, { batchId, regId, pledgeId, pub, allowed, keep, conclusion }) {
   if (batchId !== p.batch_id || p.batch_candidate) { db.run('UPDATE packages SET batch_id = ?, batch_candidate = 0 WHERE id = ?', batchId, p.id); db.audit(a, 'package', p.id, 'batch_id', p.batch_id, batchId); }
   if (regId && regId !== p.registration_id) { db.run('UPDATE packages SET registration_id = ? WHERE id = ?', regId, p.id); db.audit(a, 'package', p.id, 'registration_id', p.registration_id, regId); }
-  if (pledgeId !== p.pledge_id) { db.run('UPDATE packages SET pledge_id = ? WHERE id = ?', pledgeId, p.id); db.audit(a, 'package', p.id, 'pledge_id', p.pledge_id, pledgeId); }
-  if (regId || pledgeId) D.setFlag(db, a, p, '待认领', false);
+  // 没人登记的包裹：核对时中心定了归哪一批，就离开「待认领」
+  D.setFlag(db, a, p, '待认领', false);
   if (!keep) D.setFlag(db, a, p, '数量对不上', false, conclusion);
   for (const ph of allowed) db.run('UPDATE photos SET is_public = ? WHERE id = ?', pub.includes(ph) ? 1 : 0, ph);
   db.run('INSERT INTO verifications (package_id, by_name, at, batch_id, registration_id, pledge_id, public_photos, keep_mismatch, conclusion) VALUES (?,?,?,?,?,?,?,?,?)',

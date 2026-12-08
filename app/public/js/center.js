@@ -84,7 +84,7 @@ async function overview() {
         h('section.todo-grid', {},
           todo('red', 'truck', '到站满 3 天没人取', L.noPickup.length, oldest ? `${oldest.pickup_place || '取件点'}最早一件已放 ${oldest.days} 天` : '已到站 3 天以上，还没人取', '#/lists/nopickup'),
           todo('amber', 'triangle-alert', '对不上 / 有问题', L.mismatch.length, [nMis ? `${nMis} 件数量对不上` : null, nProb ? `${nProb} 件驿站没找到或有问题` : null].filter(Boolean).join('，'), '#/lists/mismatch'),
-          todo('slate', 'package-search', '无主包裹待认领', L.unclaimed.length, '没人登记的包裹，要对上是谁捐的', '#/lists/unclaimed'),
+          todo('slate', 'package-search', '无主包裹待认领', L.unclaimed.length, '没人登记的包裹，定一下归哪一批', '#/lists/unclaimed'),
           todo('green', 'clipboard-check', '已清点待核对', toVerify, verifyBatches.length > 1 ? `分在 ${verifyBatches.length} 批里，点了先看 ${verifyBatch.code}` : '食堂已确认收到，核对后出回执', verifyBatch ? `#/batch/${verifyBatch.id}/packages/verify` : '#/')),
         o.unassignedPackages ? h('div.note.warn', {}, `还有 ${o.unassignedPackages} 个包裹没定是哪一批，核对时会让您选。`) : null,
         o.batches.length ? h('section.card.flush', {},
@@ -424,9 +424,9 @@ function bulkBox(id, normal) {
       h('span.small.muted', {}, '照片先不公开；数量不一样、登记没写数量、有标记、没人登记的件不在这里，还是一件一件看。')));
 }
 const SOURCE = { table: '在线表', chat: '群里文字' };
-// 网上认捐乱填的：中心作废，进度跟着回落，记操作记录
+// 网上认捐、登记时直接算进来的，乱填的：中心作废，进度跟着回落，记操作记录
 async function voidPledge(p, btn) {
-  if (!(await confirmSheet('作废这条网上认捐？', `${p.donor_name || ''} ${p.item || ''} ${p.qty_raw || ''}。作废后不再算进进度，操作记录里留一条。`, '作废', 'danger'))) return;
+  if (!(await confirmSheet(`作废这条${p.source}？`, `${p.donor_name || ''} ${p.item || ''} ${p.qty_raw || ''}。作废后不再算进进度，操作记录里留一条。`, '作废', 'danger'))) return;
   await guard(async () => { await api.voidPledge(p.id); await route(); toast('已作废'); }, btn);
 }
 function pledgeTab(d) {
@@ -434,12 +434,12 @@ function pledgeTab(d) {
   return d.pledges.length ? h('section.card.flush', {}, h('table.table.cards', {},
     h('thead', {}, h('tr', {}, ['捐赠人', '物品', '数量（原文）', '读成', '对应需求', '来源', '原文', ''].map(t => h('th', {}, t)))),
     h('tbody', {}, d.pledges.map(p => {
-      const web = p.source === '网上认捐';
+      const web = ['网上认捐', '直接登记'].includes(p.source);
       return h('tr', { class: p.uncertain.length ? 'warn-row' : '' },
         td('捐赠人', h('b', {}, p.donor_name)), td('物品', p.item), td('数量', p.qty_raw),
         td('读成', `${p.qty ?? '?'} ${p.unit || ''}${p.spec ? '（' + p.spec + '）' : ''}${p.conv_qty != null ? ` → ${p.conv_qty}` : ''}`),
         td('对应需求', p.demand_idx != null ? b.demand[p.demand_idx]?.name : '—'),
-        td('来源', web ? h('span.tag.picked', {}, '网上认捐') : SOURCE[p.source] || p.source),
+        td('来源', web ? h('span.tag.picked', {}, p.source === '直接登记' ? '登记时直接买的' : '网上认捐') : SOURCE[p.source] || p.source),
         td('原文', h('span.sub', {}, web ? '' : p.raw_line || '')),
         h('td.r.act', {}, web ? h('button.btn.danger.sm', { type: 'button', onclick: e => voidPledge(p, e.currentTarget) }, '作废') : null));
     })))) : empty('还没有认捐', '捐赠人可以在网上直接认捐，也可以到「物资进度」里导入接龙。');
@@ -522,8 +522,8 @@ function unclaimedCard(p) {
     h('div.card-head', {}, h('div', {}, h('div.title', {}, pkgTitle(p)), h('div.tags', { style: 'margin-top:4px' }, statusTag(p.status))),
       h('div.right', {}, h('a.btn.sm', { href: `#/pkg/${p.id}` }, '去认领', deskArr()))),
     h('div.meta', {}, h('span', {}, '取件点 ', h('b', {}, p.pickup_place || '—')), h('span', {}, '来源 ', h('b', {}, p.source))),
-    p.candidates.length ? h('div.small', {}, '可能对应的认捐：', p.candidates.map(c => `${c.donor} · ${c.item}${c.qty != null ? ' ' + c.qty + (c.unit || '') : ''}（${c.why}）`).join('；'))
-      : h('div.small.faint', {}, '暂未匹配到认捐记录'));
+    p.candidates.length ? h('div.small', {}, '可以归到：', p.candidates.map(c => `${c.code}（${c.why}）`).join('；'))
+      : h('div.small.faint', {}, '这家食堂现在没有在筹的批次'));
 }
 
 // ---------- 核对一个包裹 ----------
@@ -551,7 +551,6 @@ async function pkg(id) {
     cb.addEventListener('change', sync); sync();
     return { ph, cb, box };
   });
-  const top = d.candidates[0];
   // 照样张 E1：顶上返回 + 包裹 + 状态；左右两张卡对照「捐赠人登记的」和「食堂实收清点」；照片每张右上角勾选公开；下面确认核对
   const kv = (k, v) => [h('dt', {}, k), h('dd', {}, v)];
   const reg = d.registration;
@@ -565,8 +564,7 @@ async function pkg(id) {
             : kv('登记', h('span.faint', {}, '没人登记')),
           kv('登记的物品和数量', regItems.length ? regItems.map(i => `${i.name} ${qtyText(i)}`).join('、') : '—'),
           kv('取件点', p.pickup_place || '—'),
-          kv('到站时间', `${p.arrival_text || '—'}${p.arrival_source ? `（${p.arrival_source}）` : ''}`)),
-        h('div.small', {}, h('span.muted', {}, '可能对应的认捐：'), d.candidates.length ? d.candidates.map(c => `${c.donor} · ${c.item} ${c.qty ?? ''}${c.unit || ''}（${c.why}）`).join('；') : '暂未匹配到')),
+          kv('到站时间', `${p.arrival_text || '—'}${p.arrival_source ? `（${p.arrival_source}）` : ''}`))),
       h('section.card', {}, h('h2', {}, '食堂实收清点'),
         d.count ? [
           h('table.table.mini', {}, h('thead', {}, h('tr', {}, ['品名', '实收', '原因'].map(t => h('th', {}, t)))),
@@ -586,8 +584,8 @@ async function pkg(id) {
         }, e.currentTarget) }, '保存公开设置') : null] : '勾上的照片在核对后发到公开进度页；照到人脸的请取消勾选。')),
       labels.length ? h('details.more', {}, h('summary', {}, `截图 / 面单照片 ${labels.length} 张（只给中心看，不能公开）`), h('div.body', {}, h('div.thumbs', {}, labels.map(ph => h('a', { href: ph.url, target: '_blank' }, h('img', { src: ph.url, alt: ph.kind })))))) : null) : null,
     p.status === '待取' ? pickedBox(id) : null,
-    p.flags.includes('待认领') && p.status !== '核对过' ? claimBox(id, d, top) : null,
-    canVerify ? verifyBox(id, d, p, checks, top) : null,
+    p.flags.includes('待认领') && p.status !== '核对过' && !canVerify ? claimBox(id, d) : null,
+    canVerify ? verifyBox(id, d, p, checks) : null,
     p.flags.includes('有问题') ? clearProblemBox(id, p) : null,
     d.receipt ? h('section.card', {}, h('div.card-head', {}, h('h2', {}, '回执'), h('span.right', {}, h('button.btn.secondary.sm', { type: 'button', onclick: e => copy(d.receipt, e.currentTarget) }, uiIcon('copy', 15), '复制'))),
       h('div.draft-text', {}, d.receipt), h('p.small.faint', {}, '待发消息里也有一份。')) : null,
@@ -597,54 +595,45 @@ async function pkg(id) {
       h('table.table.cards', {}, h('thead', {}, h('tr', {}, ['时间', '谁', '改了什么', '改前', '改后', '怎么来的'].map(t => h('th', {}, t)))),
         h('tbody', {}, d.audit.map(a => h('tr', {}, td('时间', a.at), td('谁', a.who), td('改了什么', a.label), td('改前', a.beforeText), td('改后', a.afterText), td('怎么来的', a.how))))))));
 }
-// 选认捐：系统猜的排前面、第二行标绿写理由；其余按批次列。每条两行：谁 · 什么多少 / 哪一批
-function pledgeSelect(d, emptyText, selected) {
-  const cand = Object.fromEntries(d.candidates.map(c => [c.id, c.why]));
-  const opts = [...d.pledgeOptions].sort((a, b) => (b.id in cand) - (a.id in cand));
-  return picker({ title: '对应哪条认捐', value: selected ?? '', options: [{ value: '', title: emptyText },
-    ...opts.map(o => ({ value: o.id, title: `${o.donor || '？'} · ${o.item || ''} ${o.qty_raw || `${o.qty ?? ''}${o.unit || ''}`}`.trim(),
-      sub: `${o.code}${o.id in cand ? ` · 可能是：${cand[o.id]}` : ''}`, hot: o.id in cand }))] });
+// 没人登记的包裹归哪一批：这家食堂在筹的几批，还没筹满的排前面、标绿写还差什么；系统不替人定
+function batchSelect(d, p) {
+  const cand = Object.fromEntries(d.candidates.map(c => [c.id, c]));
+  const opts = [...d.batches].sort((a, b) => (b.id in cand && !cand[b.id].full) - (a.id in cand && !cand[a.id].full));
+  return picker({ title: '属于哪一批', value: p.flags.includes('待认领') && p.batch_candidate ? '' : p.batch_id ?? '', options: [
+    ...(p.flags.includes('待认领') ? [{ value: '', title: '选一批' }] : []),
+    ...opts.map(o => ({ value: o.id, title: o.code, sub: cand[o.id] ? cand[o.id].why : null, hot: !!cand[o.id] && !cand[o.id].full }))] });
 }
-// 系统推荐的认捐：给一个「用这条」按钮，点了才选上，不悄悄替人定。按钮只是上面那个框的快捷方式：
-// 框里选中推荐的那条，按钮显示「已选上」；框里改选别的，按钮变回「用这条」；再点「已选上」就撤销，框回到没选
-function recommend(top, sel) {
-  if (!top) return null;
-  const on = () => String(sel.value) === String(top.id);
-  const btn = h('button.btn.outline.sm', { type: 'button', onclick: () => { sel.value = on() ? '' : String(top.id); sync(); } });
-  const sync = () => { btn.textContent = on() ? '✓ 已选上（点一下撤销）' : '用这条'; btn.setAttribute('aria-pressed', on() ? 'true' : 'false'); };
-  sel.addEventListener('change', sync); sync();
-  return h('div.recommend', {}, icon('circle-check', 20), h('span.t', {}, '可能对应的认捐：', h('b', {}, `${top.donor} · ${top.item} ${top.qty ?? ''}${top.unit || ''}`), h('span.small.muted', {}, `（${top.why}）`)), btn);
-}
+const UNCLAIMED_TIP = '这个包裹没人登记，不知道是谁寄的。认捐只是前期意向，不用去对是哪条认捐，定好归哪一批就行：先给还没筹满的那批，都满了任选一批。';
 function pickedBox(id) {
   return h('section.card', {}, h('div.ico-title', {}, tile('truck', 'sm slate'), h('h2', {}, '志愿者已经取走了？')),
     h('p.small.muted', {}, '志愿者已经取到、但忘了在手机上点「取到了」，中心可以替志愿者标。只标这一步，清点和实收还是由志愿者在食堂填。'),
     h('div', {}, h('button.btn', { type: 'button', onclick: e => markPicked(id, e.currentTarget) }, '标为已取走')));
 }
-function claimBox(id, d, top) {
-  const sel = pledgeSelect(d, '选一条认捐', null);
-  return h('section.card', {}, h('div.ico-title', {}, tile('package-search', 'sm slate'), h('h2', {}, '确认是谁寄的')),
-    h('p.small.muted', {}, '这个包裹没人登记。确定是接龙里哪一条认捐寄来的，就关联上，离开「待认领」。推荐只是猜的，请自己判断。'),
-    recommend(top, sel), field('对应哪条认捐', sel),
+function claimBox(id, d) {
+  const sel = batchSelect(d, d.pkg);
+  return h('section.card', {}, h('div.ico-title', {}, tile('package-search', 'sm slate'), h('h2', {}, '归到哪一批')),
+    h('p.small.muted', {}, UNCLAIMED_TIP), field('属于哪一批', sel),
     h('div', {}, h('button.btn', { type: 'button', onclick: e => guard(async () => {
-      if (!sel.value) return toast('先选一条认捐', true);
+      if (!sel.value) return toast('先选一批', true);
       await api.claim(id, +sel.value); await route(); toast('已认领，可在「待处理 → 处理过的」里找到');
-    }, e.currentTarget) }, '认领到这条认捐')));
+    }, e.currentTarget) }, '认领到这一批')));
 }
-function verifyBox(id, d, p, checks, top) {
-  const batchSel = picker({ title: '属于哪一批', value: p.batch_id ?? d.batches[0]?.id, options: d.batches.map(b => ({ value: b.id, title: b.code })) });
+function verifyBox(id, d, p, checks) {
+  const unclaimed = p.flags.includes('待认领');
+  const batchSel = unclaimed ? batchSelect(d, p) : picker({ title: '属于哪一批', value: p.batch_id ?? d.batches[0]?.id, options: d.batches.map(b => ({ value: b.id, title: b.code })) });
   const regSel = picker({ title: '对应哪条登记', value: p.registration_id ?? '', options: [{ value: '', title: '（没有登记）' }, ...d.registrations.map(r => ({ value: r.id, title: r.name, sub: `${r.at} 登记` }))] });
-  const pledgeSel = pledgeSelect(d, '（不对应认捐）', p.pledge_id ?? d.verification?.pledge_id);
   const keep = h('input', { type: 'checkbox', checked: p.flags.includes('数量对不上') ? true : null });
   const concl = h('input', { placeholder: '处理完写一句，比如「少一桶，捐赠人说漏发了」' });
   return h('section.card', {}, h('div.ico-title', {}, tile('clipboard-check', 'sm'), h('h2', {}, '确认核对')),
-    h('div.grid-3', {}, field('属于哪一批', batchSel), field('对应哪条登记', regSel), field('对应哪条认捐', pledgeSel)),
-    recommend(top, pledgeSel),
+    unclaimed ? h('p.small.muted', {}, UNCLAIMED_TIP) : null,
+    h('div.grid-2', {}, field('属于哪一批', batchSel), field('对应哪条登记', regSel)),
     p.flags.includes('数量对不上') ? h('label.check', {}, keep, h('span', {}, '先留在「对不上」清单继续跟进')) : null,
     h('label.concl', {}, h('span.label', {}, '结论', p.flags.includes('数量对不上') ? null : h('span.faint', { style: 'font-weight:400' }, '（选填）')), concl),
     h('div.verify-go', {}, h('button.btn', { type: 'button', onclick: e => guard(async () => {
-      const r = await api.verify(id, { batchId: +batchSel.value, registrationId: regSel.value || null, pledgeId: pledgeSel.value || null, publicPhotoIds: checks.filter(x => x.cb.checked).map(x => x.ph.id), keepMismatch: keep.checked, conclusion: concl.value.trim() });
+      if (!batchSel.value) return toast('先选这个包裹属于哪一批', true);
+      const r = await api.verify(id, { batchId: +batchSel.value, registrationId: regSel.value || null, publicPhotoIds: checks.filter(x => x.cb.checked).map(x => x.ph.id), keepMismatch: keep.checked, conclusion: concl.value.trim() });
       await route(); toast(`${r.receipt ? '已核对，回执写好了' : '已核对'}；可在「待处理 → 处理过的」里找到`);
-    }, e.currentTarget) }, '确认核对并公开'), h('span.small.muted', {}, '点了以后，清点数和勾选的照片出现在公开进度页，同时写好回执。')));
+    }, e.currentTarget) }, '确认核对并公开'), h('span.small.muted', {}, '点了以后，清点数和勾选的照片出现在公开进度页；有人登记的同时写好回执。')));
 }
 function clearProblemBox(id, p) {
   const reason = h('input', { placeholder: '比如「驿站找到了，已取」' });

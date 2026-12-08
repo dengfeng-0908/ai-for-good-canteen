@@ -152,6 +152,7 @@ function pledgeSheet(slug, b, done) {
     ok.onclick = () => guard(async () => {
       try {
         const r = await api.pledge(slug, cur.i, val(), name.value.trim());
+        try { sessionStorage.setItem(`pledged:${slug}`, '1'); } catch { /* 无痕模式存不了，登记时自己选 */ }
         store.saveProfile({ ...store.profile(), name: name.value.trim() });
         const t = box.closest('.sheet').querySelector(':scope > h2'); if (t) t.remove();
         mount(box, thanks(slug, r, () => { toRegister = true; close(); }, () => close()));
@@ -233,7 +234,7 @@ async function home() {
               d.otherUnits.length ? h('span.other', {}, '另有 ', d.otherUnits.map(o => `${o.qty ?? '?'} ${o.unit || ''}`).join('、'), `（待折算成${d.unit}）`) : null),
             full ? enough(d.name, ew) : null);
         })),
-        h('p.small.faint', {}, '进度条按大家认捐的数算；「食堂已收到」是食堂清点、中心核对过的数。'),
+        h('p.small.faint', {}, '进度条按大家认捐的数算，没认捐、直接买了寄来的，登记后也算进去；「食堂已收到」是食堂清点、中心核对过的数。'),
         canPledge ? h('button.btn.lg.block', { type: 'button', onclick: () => pledgeSheet(slug, b, () => guard(home)) }, '我来捐') : null),
       shipTo(b.recipient),
       h('div.stack.tight', {},
@@ -304,6 +305,16 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
   const name = h('input', { value: prof.name || '', placeholder: '如：小鹿' });
   const anon = h('input', { type: 'checkbox', checked: prof.anonymous ? true : null });
   const tail = h('input', { value: prof.tail || '', inputmode: 'numeric', maxlength: 4, placeholder: '换手机找回用' });
+  // 之前认捐过没有：没认捐过的，登记的东西算进认捐进度，别人就知道这一样够了；认捐过的不再算一遍。
+  // 刚在这个浏览器里点过「我来捐」的，默认选「认捐过」
+  let pledged = null;
+  try { if (sessionStorage.getItem(`pledged:${slug}`)) pledged = true; } catch { /* 无痕模式 */ }
+  const pledgeOpts = h('div.opt-list', { role: 'radiogroup', 'aria-label': '之前认捐过吗' });
+  const drawPledge = () => mount(pledgeOpts, [[true, '认捐过', '在这里点过「我来捐」，或者在群里接龙过'], [false, '没有，直接买的', '登记的东西会算进上面的进度']].map(([v, t, sub]) =>
+    h('button.need-opt.plain', { type: 'button', role: 'radio', 'aria-checked': pledged === v ? 'true' : 'false', class: pledged === v ? 'on' : '', onclick: () => { pledged = v; drawPledge(); } },
+      h('span', {}, h('span.o-name', {}, t), h('span.o-sub', {}, sub)), h('span.radio', { 'aria-hidden': 'true' }, pledged === v ? icon('check', 16) : null))));
+  drawPledge();
+  const pledgeCard = h('section.card', {}, h('h2', {}, '这次寄的，之前认捐过吗？'), pledgeOpts);
   let warned = false;
   const n = () => ed.value().packages.length;
   const ok = h('button.btn', { type: 'button', onclick: () => guard(async () => {
@@ -314,12 +325,21 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
       toast('还有标橙的没填。不知道可以空着，再点一次「确认登记」');
       return;
     }
+    if (pledged == null) {
+      pledgeCard.scrollIntoView({ behavior: 'smooth', block: 'center' }); pledgeCard.classList.add('flash');
+      toast('请选一下：之前认捐过没有', true);
+      return;
+    }
     const v = ed.value();
     const profile = { name: name.value.trim(), anonymous: anon.checked, tail: tail.value.trim() };
-    const r = await api.register(slug, { photoIds, note: noteText, card: v, rawCard: fromModel ? card : null, ...profile, donorToken: store.tokens()[0] });
+    const r = await api.register(slug, { photoIds, note: noteText, card: v, rawCard: fromModel ? card : null, ...profile, pledgedBefore: pledged, donorToken: store.tokens()[0] });
     store.addToken(r.donorToken); store.saveProfile(profile);
     show(topbar({ title: '登记好了' }),
       page(h('div.note.ok.done-note', { 'data-celebrate': '' }, icon('circle-check', 22), h('span', {}, `登记了 ${r.packages.length} 个包裹。到站、取件、清点、核对，进度页都会更新。`)),
+        r.counted.length ? h('div.note', {}, `已算进进度：${r.counted.join('、')}。`) : null,
+        r.toConvert.length ? h('div.note', {}, `${r.toConvert.join('、')} 记下了，单位和这一批要的不一样，中心折算以后算进进度。`) : null,
+        r.notCounted.length ? h('div.note.warn', {}, `${r.notCounted.join('、')} 没算进进度：没写数量，或者这一批没要这一样。`) : null,
+        r.again ? h('div.note', {}, `有 ${r.again} 个包裹之前已经登记过，这次不重复算进进度。`) : null,
         r.warnings.map(w => h('div.note.warn', {}, w)),
         h('div.list', {}, r.packages.map(p => pkgItem(p, true))),
         h('a.btn.block', { href: location.pathname }, '回到进度页')));
@@ -331,6 +351,7 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
     page(stepsBar(2, 2, '核对确认'),
       msg ? h('div.note.warn', {}, msg) : h('p.lead', {}, unc ? `标橙的 ${unc} 处没读准，请改一下；其余不对点「修改这个包裹」。` : '都读出来了，看一眼没问题就点「确认登记」；不对点「修改这个包裹」。'),
       ed.el,
+      pledgeCard,
       h('section.card', {}, h('h2', {}, '留个称呼（方便给您发回执）'),
         field('称呼（进度页上显示）', name),
         h('label.check', {}, anon, h('span', {}, '匿名（进度页上显示「一位爱心人士」）')),

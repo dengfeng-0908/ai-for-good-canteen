@@ -89,6 +89,8 @@ const ADD_COLUMNS = {
     // 日常筹物 / 特殊任务（新食堂开业、重阳节这类）；特殊任务有标题和一句话缘由，都公开在募捐广场上
     kind: "TEXT NOT NULL DEFAULT '日常'", title: 'TEXT', story: 'TEXT',
   },
+  // 登记时说「没认捐过，直接买的」：登记的物品记成一条认捐（来源「直接登记」），记下是哪次登记
+  pledges: { registration_id: 'INTEGER' },
 };
 function migrate(db) {
   for (const [table, cols] of Object.entries(ADD_COLUMNS)) {
