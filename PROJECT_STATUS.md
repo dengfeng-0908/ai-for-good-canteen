@@ -9,7 +9,7 @@
 ## 今晚还剩的
 
 1. 作品简介和迭代记录按今晚新功能又改了一版（README 里那版，489 字 / 286 字），Pitch 两份也加了查找；Gemini 和小克2 都核过、意见已改进去，最终包 `materials/submission/长辈食堂终稿_1208_Windows版.zip`，负责人 12-08 晚已发出。
-2. 组员把改过文字的 Pitch 页（`materials/submission/长辈食堂终稿_1208/给组员_Pitch页修改版`）重新发布到 WorkBuddy；来不及就先填我们自己的 `/docs/pitch.html`。改了什么写在同一文件夹的「改了什么.txt」，依据是小克2 对着代码逐句核对的结果。
+2. Pitch 链接用负责人 12-08 晚自己发布到 WorkBuddy 的改好版 https://canteen-pitch-page.app.workbuddy.host/?sharecode=PHVMDBNHMJ （和「给组员_Pitch页修改版/pitch」逐字节一致，浏览器实测图都能出）；组员原来那个链接（sharecode=SCJQJAMDV5）还是没改的旧版，别再用。WorkBuddy 发布时在 `materials/submission/_deploy/` 留了一份解压后的目录，以后改 Pitch 改那里再发布。
 3. 组员照 `给组员_试用路线.txt`（同在终稿文件夹）再走一遍，有问题当晚改。封面、第 5 张截图和 Pitch 页里的中心截图已换成新版总览。
 4. 按 `填表文字.txt` 填表提交；交完更新这里。
 
