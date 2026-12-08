@@ -207,6 +207,8 @@ async function main() {
     }
     pub.push(['我登记的包裹（小鹿）', await P.post(`/api/pub/batch/${S.slug}/mine`, { tokens: [S.donorToken] })]);
     pub.push(['尾号找回（5678）', await P.post(`/api/pub/batch/${S.slug}/recover`, { tail: '5678' })]);
+    pub.push(['我的捐赠（小鹿这部手机）', await P.post('/api/pub/mine', { tokens: [S.donorToken] })]);
+    pub.push(['我的捐赠：换手机凭尾号找回（5678）', await P.post('/api/pub/mine', { tokens: [], tail: '5678' })]);
     const drafts = (await C.get('/api/center/drafts')).map(d => [`草稿：${d.kind}（${d.code || ''}）`, d.text]);
     const exportsList = [];
     for (const l of ['waiting', 'mismatch', 'unclaimed']) exportsList.push([`导出：${l}`, await C.text(`/api/center/export/${l}`)]);

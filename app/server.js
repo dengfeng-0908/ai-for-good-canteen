@@ -51,6 +51,7 @@ function readBody(req, limit = Math.ceil(G.limits().photoMaxKb * 1024 * 4 / 3) +
 }
 function cookies(req) { return Object.fromEntries((req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(x => x[0])); }
 function rateLimit(req, kind, max) { G.hourly(`${kind}:${G.clientIp(req)}`, max, '操作太频繁，请稍后再试'); }
+const TOKEN_RE = /^[\w-]{16,40}$/; // 捐赠人浏览器标记：浏览器自己生成的随机串
 const str = (v, max = 200) => (v == null ? null : String(v).trim().slice(0, max) || null);
 const num = v => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
 
@@ -358,8 +359,9 @@ on('POST', '/api/pub/batch/:slug/pledge', (req, { slug }, body) => {
         { extra: { short: L.short, unit: L.unit, elsewhere: ew ? ew.batches : [] } });
     }
     const who = name || D.ANON;
-    const r = db.run(`INSERT INTO pledges (batch_id, round, source, raw_line, donor_name, item, qty_raw, qty, unit, demand_idx, uncertain, confirmed, imported_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?)`, b.id, b.round, '网上认捐', '网上认捐', who, L.name, `${qty}${L.unit}`, qty, L.unit, i, '[]', db.now());
+    const token = TOKEN_RE.test(body.donorToken || '') ? body.donorToken : null;
+    const r = db.run(`INSERT INTO pledges (batch_id, round, source, raw_line, donor_name, item, qty_raw, qty, unit, demand_idx, uncertain, confirmed, imported_at, donor_token)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?)`, b.id, b.round, '网上认捐', '网上认捐', who, L.name, `${qty}${L.unit}`, qty, L.unit, i, '[]', db.now(), token);
     const id = Number(r.lastInsertRowid);
     db.audit({ role: '捐赠人', name: who }, 'pledge', id, 'create', null, `${who} ${L.name} ${qty}${L.unit}`, '网上认捐');
     return {
@@ -407,7 +409,7 @@ on('POST', '/api/pub/batch/:slug/register', (req, { slug }, body) => {
   for (const p of pkgsIn) if (!str(p.waybill) && !str(p.pickup_code)) throw httpErr(400, '每个包裹至少要有运单号或取件码');
   const tail = str(body.tail, 4);
   if (tail && !/^\d{4}$/.test(tail)) throw httpErr(400, '手机尾号是 4 位数字');
-  const token = /^[\w-]{16,40}$/.test(body.donorToken || '') ? body.donorToken : rid();
+  const token = TOKEN_RE.test(body.donorToken || '') ? body.donorToken : rid();
   const actor = center ? { role: '中心', name: '中心转入' } : { role: '捐赠人', name: body.anonymous ? D.ANON : str(body.name, 20) };
   const photoIds = (body.photoIds || []).map(Number);
   // 之前认捐过吗：false = 没认捐、直接买的，登记的物品算进认捐进度；true = 认捐过，不再加；不传 = 没问（老调用方），不加
@@ -468,6 +470,29 @@ function donorView(regs) {
   }
   return out;
 }
+// 我的捐赠：这部手机认捐过、登记过的，跨批次列出来。凭浏览器里存的标记（tokens），
+// 换了手机就凭登记时留的手机尾号（tail，只能找回登记过的包裹；网上认捐不留尾号）。
+// 只给公开页上本来就有的东西：批次、认捐了什么多少、包裹走到哪一步和实收、回执
+on('POST', '/api/pub/mine', (req, params, body) => {
+  const tokens = (body.tokens || []).slice(0, 50).map(String).filter(t => TOKEN_RE.test(t));
+  const tail = str(body.tail, 4);
+  if (tail && !/^\d{4}$/.test(tail)) throw httpErr(400, '手机尾号是 4 位数字');
+  if (tail) rateLimit(req, 'mine-tail', 60);
+  const inT = tokens.map(() => '?').join(',');
+  const out = [];
+  for (const b of db.all('SELECT * FROM batches ORDER BY published_at DESC')) {
+    const regs = [
+      ...(tokens.length ? db.all(`SELECT * FROM registrations WHERE batch_id = ? AND donor_token IN (${inT})`, b.id, ...tokens) : []),
+      ...(tail ? db.all('SELECT * FROM registrations WHERE batch_id = ? AND tail_hmac = ?', b.id, db.hmac(`${b.id}:${tail}`)) : []),
+    ].filter((r, i, a) => a.findIndex(x => x.id === r.id) === i);
+    const pledges = tokens.length ? db.all(`SELECT item, qty, unit, imported_at FROM pledges WHERE batch_id = ? AND source = '网上认捐' AND deleted = 0 AND donor_token IN (${inT}) ORDER BY id`, b.id, ...tokens) : [];
+    if (!regs.length && !pledges.length) continue;
+    const cn = db.get('SELECT name FROM canteens WHERE id = ?', b.canteen_id);
+    out.push({ slug: b.slug, code: b.code, canteen: cn.name, round: b.round, kind: b.kind, title: b.kind === '特殊' ? b.title : null,
+      pledges: pledges.map(p => ({ item: p.item, qty: p.qty, unit: p.unit, date: D.fmtDate(p.imported_at) })), packages: donorView(regs) });
+  }
+  return { batches: out };
+});
 on('POST', '/api/pub/batch/:slug/mine', (req, { slug }, body) => {
   const b = batchBySlug(slug);
   const tokens = (body.tokens || []).slice(0, 20).map(String);
@@ -1362,7 +1387,7 @@ function page(urlPath) {
   if (urlPath === '/c' || urlPath.startsWith('/c/')) return 'center.html';
   if (urlPath === '/' || urlPath === '/b' || /^\/b\/[\w-]*$/.test(urlPath)) return 'donor.html';
   if (/^\/v\/[\w-]+$/.test(urlPath)) return 'volunteer.html';
-  if (urlPath === '/try') return 'donor.html';
+  if (urlPath === '/try' || urlPath === '/mine') return 'donor.html';
   return null;
 }
 

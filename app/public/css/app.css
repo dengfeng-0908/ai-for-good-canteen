@@ -364,6 +364,15 @@ details.more > .body { display: flex; flex-direction: column; gap: var(--sp-3); 
 .plaza-done > summary { color: var(--ink-2); font-weight: 500; font-size: 15px; min-height: 32px; }
 .plaza-done > summary::after { content: "›"; margin-left: 4px; }
 .plaza-done[open] > summary::after { content: "‹"; }
+/* 我的捐赠：广场标题下一行入口；/mine 页每批一张卡 */
+.mine-entry { display: flex; align-items: center; gap: 10px; padding: 12px 16px; margin-bottom: var(--sp-3); border-radius: 16px; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--line-strong); color: var(--ink-1); text-decoration: none; font-weight: 700; }
+.mine-entry svg { color: var(--brand); }
+.mine-entry .mine-n { color: var(--ink-2); font-weight: 400; }
+.mine-entry .go-cta { margin-left: auto; color: var(--brand); font-weight: 600; }
+.mine-batch .mine-head { display: flex; align-items: center; gap: 10px; color: var(--ink-1); text-decoration: none; }
+.mine-batch .mine-head .go-cta { white-space: nowrap; color: var(--brand); font-weight: 600; }
+.mine-pledges { margin: 10px 0 4px; }
+.mine-batch .mine-head .mine-cn { display: block; font-size: 17px; }
 .plaza-done .done-row { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); color: var(--ink-1); text-decoration: none; }
 .center-link { color: var(--ink-3); font-size: 13px; text-decoration: none; white-space: nowrap; padding: 6px 0; }
 

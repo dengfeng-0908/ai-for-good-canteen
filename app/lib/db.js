@@ -90,7 +90,8 @@ const ADD_COLUMNS = {
     kind: "TEXT NOT NULL DEFAULT '日常'", title: 'TEXT', story: 'TEXT',
   },
   // 登记时说「没认捐过，直接买的」：登记的物品记成一条认捐（来源「直接登记」），记下是哪次登记
-  pledges: { registration_id: 'INTEGER' },
+  // donor_token：网上认捐是哪部手机认的（和登记用同一个浏览器标记），「我的捐赠」页凭它列回来；不公开
+  pledges: { registration_id: 'INTEGER', donor_token: 'TEXT' },
 };
 function migrate(db) {
   for (const [table, cols] of Object.entries(ADD_COLUMNS)) {

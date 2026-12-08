@@ -28,12 +28,13 @@ export const donor = {
   recognize: (slug, photoIds, text) => post(`/api/pub/batch/${enc(slug)}/recognize`, { photoIds, text }),
   register: (slug, data) => post(`/api/pub/batch/${enc(slug)}/register`, data),
   mine: (slug, tokens) => post(`/api/pub/batch/${enc(slug)}/mine`, { tokens }),
+  mineAll: (tokens, tail) => post('/api/pub/mine', { tokens, tail }),
   recover: (slug, tail) => post(`/api/pub/batch/${enc(slug)}/recover`, { tail }),
   elsewhere: slug => get(`/api/pub/batch/${enc(slug)}/elsewhere`),
   plaza: () => get('/api/pub/plaza'),
   tryEntry: () => get('/api/pub/try'),
   tryCenter: () => post('/api/pub/try/center'),
-  pledge: (slug, demandIdx, qty, name) => post(`/api/pub/batch/${enc(slug)}/pledge`, { demandIdx, qty, name }),
+  pledge: (slug, demandIdx, qty, name, donorToken) => post(`/api/pub/batch/${enc(slug)}/pledge`, { demandIdx, qty, name, donorToken }),
 };
 
 export const volunteer = {

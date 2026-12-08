@@ -11,7 +11,13 @@ const slug = location.pathname.split('/')[2];
 const TOK = `canteen.tokens.${slug}`;
 const PROFILE = 'canteen.profile';
 const app = $('#app');
+// 这部手机的标记：第一次认捐或登记时生成，认捐和登记都带上，「我的捐赠」凭它列回来。不登录、不收别的信息。
+// 以前按批次存的标记（canteen.tokens.<批次>）照样读
+const DEVICE = 'canteen.donor';
 const store = {
+  device: () => { let t = localStorage.getItem(DEVICE); if (!t) { t = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem(DEVICE, t); } return t; },
+  allTokens: () => [...new Set([localStorage.getItem(DEVICE),
+    ...Object.keys(localStorage).filter(k => k.startsWith('canteen.tokens.')).flatMap(k => JSON.parse(localStorage.getItem(k) || '[]'))].filter(Boolean))],
   tokens: () => JSON.parse(localStorage.getItem(TOK) || '[]'),
   addToken: t => { const a = store.tokens(); if (!a.includes(t)) a.push(t); localStorage.setItem(TOK, JSON.stringify(a)); },
   profile: () => JSON.parse(localStorage.getItem(PROFILE) || '{}'),
@@ -39,8 +45,8 @@ function pkgItem(p, mine) {
 }
 function receiptBox(p) {
   if (!p.receipt) return h('p.small.faint', { style: 'margin-top:6px' }, p.status === '已清点' ? '食堂已清点，中心核对后这里会出回执。' : '食堂清点、中心核对后，这里会出回执。');
-  // 回执里的网址就是这一页，不再把整串网址露出来
-  const text = p.receipt.replace(location.origin + location.pathname, '').replace(/照片见：\s*。?/, '');
+  // 回执里的网址是这一批的页面，在页面上不再把整串网址露出来（复制回执时照样带着）
+  const text = p.receipt.replace(/https?:\/\/\S+?\/b\/[\w-]+/, '').replace(/照片见：\s*。?/, '');
   return h('div.stack.tight', { style: 'margin-top:8px' },
     h('div.receipt', {}, h('b', {}, '收到回执'), '\n', text.trim()),
     h('div.row', {}, h('button.btn.secondary.sm', { type: 'button', onclick: e => copy(p.receipt, e.currentTarget) }, uiIcon('copy', 15), '复制回执')));
@@ -99,9 +105,19 @@ async function plaza() {
   document.title = '长辈食堂募捐（示意）';
   const special = d.open.filter(b => b.kind === '特殊'), daily = d.open.filter(b => b.kind !== '特殊');
   const refresh = () => guard(plaza);
+  // 这部手机认捐或登记过的，才在标题下面出一行「我的捐赠」；没有就什么都不出，首屏不变
+  const mineRow = h('div');
+  const prof = store.profile();
+  if (store.allTokens().length || prof.tail) {
+    api.mineAll(store.allTokens(), prof.tail || null).then(r => {
+      const n = mineCount(r);
+      if (n) mount(mineRow, h('a.mine-entry', { href: '/mine' }, icon('heart-handshake', 20), h('span', {}, '我的捐赠'), h('span.mine-n', {}, `${n} 笔`), h('span.go-cta', {}, '看看 ›')));
+    }).catch(() => {});
+  }
   show(page(
     h('div.plaza-brand', {}, logo(48), '长辈食堂'),
     h('header.plaza-head', {}, h('h1', {}, '村里的长辈食堂正缺这些，', h('br'), '挑一样帮一把')),
+    mineRow,
     special.map(b => specialCard(b, refresh)),
     daily.length ? h('h2.plaza-sec', {}, '日常筹物') : null,
     daily.map(b => dailyCard(b, refresh)),
@@ -151,7 +167,7 @@ function pledgeSheet(slug, b, done) {
   return sheet({ title: `给${b.canteen}捐点什么`, actions: [], focus: false, body: close => {
     ok.onclick = () => guard(async () => {
       try {
-        const r = await api.pledge(slug, cur.i, val(), name.value.trim());
+        const r = await api.pledge(slug, cur.i, val(), name.value.trim(), store.device());
         try { sessionStorage.setItem(`pledged:${slug}`, '1'); } catch { /* 无痕模式存不了，登记时自己选 */ }
         store.saveProfile({ ...store.profile(), name: name.value.trim() });
         const t = box.closest('.sheet').querySelector(':scope > h2'); if (t) t.remove();
@@ -176,7 +192,7 @@ function thanks(slug, r, goRegister, closeSheet) {
   const rc = r.recipient;
   return [h('div.thanks', { 'data-celebrate': '' }, successMark(), h('h2', {}, '谢谢您！'), h('p.got', {}, `记下了：${r.item} ${r.qty} ${r.unit}`)),
     rc ? shipBox(rc, '请寄到', { tag: 'h3' }) : h('p.muted', {}, '收件地址中心还没填，请留意群里的筹物通知。'),
-    h('p.thanks-hint', {}, '复制上面的地址去下单或寄件；寄出以后回来传一下快递截图，大家就知道到哪了'),
+    h('p.thanks-hint', {}, '复制上面的地址去下单或寄件；寄出以后回来传一下快递截图，大家就知道到哪了。认过的、登记过的，在广场顶上「我的捐赠」里都能看到'),
     h('button.btn.lg.block', { type: 'button', onclick: closeSheet }, '知道了，去寄'),
     h('a.btn.secondary.block', { href: `/b/${slug}#register`, onclick: e => { if (location.pathname === `/b/${slug}`) { e.preventDefault(); goRegister(); } } }, '已经寄出了？去登记')];
 }
@@ -194,7 +210,7 @@ function enough(name, ew) {
 async function home() {
   const [b, ew] = await Promise.all([api.batch(slug), api.elsewhere(slug).catch(() => ({ items: [] }))]);
   document.title = `${b.canteen} · ${b.code}（示意）`;
-  const mine = store.tokens().length ? (await api.mine(slug, store.tokens())).packages : [];
+  const mine = store.allTokens().length ? (await api.mine(slug, store.allTokens())).packages : [];
   const mineIds = new Set(mine.map(p => p.id));
   const others = b.packages.filter(p => !mineIds.has(p.id));
   const tailInput = h('input', { inputmode: 'numeric', maxlength: 4, placeholder: '登记时留的 4 位尾号' });
@@ -332,7 +348,7 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
     }
     const v = ed.value();
     const profile = { name: name.value.trim(), anonymous: anon.checked, tail: tail.value.trim() };
-    const r = await api.register(slug, { photoIds, note: noteText, card: v, rawCard: fromModel ? card : null, ...profile, pledgedBefore: pledged, donorToken: store.tokens()[0] });
+    const r = await api.register(slug, { photoIds, note: noteText, card: v, rawCard: fromModel ? card : null, ...profile, pledgedBefore: pledged, donorToken: store.device() });
     store.addToken(r.donorToken); store.saveProfile(profile);
     show(topbar({ title: '登记好了' }),
       page(h('div.note.ok.done-note', { 'data-celebrate': '' }, icon('circle-check', 22), h('span', {}, `登记了 ${r.packages.length} 个包裹。到站、取件、清点、核对，进度页都会更新。`)),
@@ -361,6 +377,39 @@ function confirmCard(photoIds, card, noteText, msg, fromModel) {
     stickyBar(ok));
 }
 
+// ---------- 我的捐赠（/mine）：这部手机认捐过、登记过的，按批次列出来；换手机凭登记时留的尾号找回 ----------
+const mineCount = r => r.batches.reduce((n, b) => n + b.pledges.length + b.packages.length, 0);
+async function minePage() {
+  document.title = '我的捐赠（示意）';
+  const prof = store.profile();
+  const d = await api.mineAll(store.allTokens(), prof.tail || null);
+  const tailInput = h('input', { inputmode: 'numeric', maxlength: 4, placeholder: '登记时留的 4 位尾号' });
+  const found = h('div');
+  const recover = h('details.more', { open: d.batches.length ? null : true }, h('summary', {}, '换了手机？输入登记时留的手机尾号找回'),
+    h('div.body', {}, h('div.row', {}, h('div.grow', {}, tailInput),
+      h('button.btn.secondary', { type: 'button', onclick: e => guard(async () => {
+        const t = tailInput.value.trim();
+        if (!/^\d{4}$/.test(t)) return toast('请输入 4 位手机尾号', true);
+        const r = await api.mineAll([], t);
+        if (!r.batches.length) return mount(found, h('p.small.muted', {}, '没找到。登记时留了这个尾号的包裹才找得回来。'));
+        store.saveProfile({ ...store.profile(), tail: t });
+        await minePage(); toast('找回来了，以后在这部手机上直接显示');
+      }, e.currentTarget) }, '找回')), found,
+      h('p.small.faint', {}, '网上认捐不留尾号，换了手机找不回来，东西照样会送到食堂。')));
+  show(topbar({ title: '我的捐赠', back: '/' }),
+    page(
+      h('p.lead', {}, '这部手机认捐过、登记过的都在这里，不用登录。'),
+      d.batches.length ? d.batches.map(b => h('section.card.mine-batch', {},
+        h('a.mine-head', { href: `/b/${b.slug}` }, tile('canteen', 'sm'),
+          h('span.grow', {}, h('b.mine-cn', {}, b.canteen), h('span.small.muted', {}, `${b.title || `第 ${b.round} 批日常筹物`} · ${b.code}`)), h('span.go-cta', {}, '看这一批 ›')),
+        b.pledges.length ? h('div.mine-pledges', {}, h('span.muted', {}, '认捐了：'), b.pledges.map(p => `${p.item} ${p.qty} ${p.unit}（${p.date}）`).join('、')) : null,
+        b.packages.length ? h('div.list', {}, b.packages.map(p => pkgItem(p, true)))
+          : h('p.small.muted', {}, '寄出以后，在这一批点「我寄了，登记一下」，就能看到包裹走到哪了。')))
+        : h('div.empty', {}, h('span.empty-ico', {}, icon('package-open', 28)), h('span.t', {}, '这部手机还没有认捐或登记过'), h('a', { href: '/' }, '去看看哪家食堂还缺东西')),
+      recover,
+      h('p.foot-note', {}, '示意页面 · 数据全部是编的示意样例')));
+}
+
 // 演示用：选个身份看看（/try）。评委只拿到一个网址，从这里进三种人的页面；正式使用时各走各的入口
 async function tryPage() {
   const d = await api.tryEntry();
@@ -380,5 +429,6 @@ async function tryPage() {
 
 // 根网址（/、/b、/b/）是广场；/b/<批次> 是这一批；/try 是演示用的选身份页。认捐成功页的「去登记」带 #register 过来
 if (location.pathname === '/try') guard(tryPage);
+else if (location.pathname === '/mine') guard(minePage);
 else if (!slug) guard(plaza);
 else guard(async () => { if (location.hash === '#register') { history.replaceState(null, '', location.pathname); await register(); } else await home(); });
