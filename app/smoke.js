@@ -358,8 +358,18 @@ async function main() {
     check('处理过的：志愿者取走到站满 3 天的也在，到站不满 3 天的取件不算', (!npVol || hOf(npVol.id).some(w => w.startsWith('取走了'))) && !hOf(pA.id).some(w => w.startsWith('取走了')), JSON.stringify(npVol && hOf(npVol.id)));
     check('处理过的：新的在前，每条有时间、谁、包裹', hItems.length >= 5 && hItems[0].pkg.id === (npVol ? npVol.id : np.id) && hItems.every(x => x.at && x.who && x.what.length && x.pkg.id), JSON.stringify(hItems.slice(0, 2)));
     check('处理过的：没有手机号、取件码、尾号', !hd.text.includes(VOL_PHONE) && !hd.text.includes(DONOR_TAIL) && !ALL_CODES.some(c => hd.text.includes(c)) && !/phone/i.test(hd.text));
+    // 查找包裹：不限时间；运单号尾号、登记留的手机尾号、物品、核对结论都找得到
+    const sr = async q => (await get(`/api/center/search?q=${encodeURIComponent(q)}`)).json;
+    const pAw = (await get(`/api/center/pkg/${pA.id}`)).json.pkg.waybill;
+    const byTail = await sr(pAw.slice(-4));
+    check('查找：运单号最后 4 位找得到，写明找到的地方', byTail.items.some(x => x.id === pA.id && x.why.includes('运单号') && x.batch_code && x.canteen), JSON.stringify(byTail.items.map(x => [x.id, x.why])));
+    check('查找：登记留的手机尾号找得到', (await sr(DONOR_TAIL)).items.some(x => x.why.includes('手机尾号')));
+    check('查找：核对结论里的字也找得到', (await sr('少一桶')).items.some(x => x.id === pA.id && x.why.includes('清点或核对的记录')));
+    check('查找：物品名找得到，带上登记的和实收的', (await sr('油')).items.some(x => x.id === pA.id && x.why.includes('物品') && x.counted));
+    check('查找：数字太短只回一句提示', !!(await sr('12')).hint);
     cookie = '';
     check('处理过的：没登录拿不到', (await get('/api/center/handled', { expect: 401 })).status === 401);
+    check('查找：没登录拿不到', (await get('/api/center/search?q=1234', { expect: 401 })).status === 401);
     cookie = savedCookie;
 
     console.log('到货清单、累计公示只算核对过的实收');

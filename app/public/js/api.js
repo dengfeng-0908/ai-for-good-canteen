@@ -57,6 +57,7 @@ export const center = {
   me: () => get('/api/center/me'),
   login: password => post('/api/center/login', { password }),
   logout: () => post('/api/center/logout'),
+  search: q => get(`/api/center/search?q=${enc(q)}`),
   overview: () => get('/api/center/overview'),
   canteens: () => get('/api/center/canteens'),
   addVolunteer: (canteenId, name, phone) => post('/api/center/volunteers', { canteenId, name, phone }),

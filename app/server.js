@@ -279,6 +279,41 @@ function photosOf(pkgId, includeLabel) {
     .filter(x => includeLabel || x.kind !== 'label').map(x => ({ id: x.id, kind: x.kind, is_public: !!x.is_public, url: `/photo/${x.id}` }));
 }
 
+// ---------- 查找包裹：不限时间（「处理过的」只列最近几天）。单号丢了也能按物品、捐赠人、食堂、批次找；
+// 搜「过期」「破损」之类，能找出清点或核对时这么记过的。4 位数字同时按运单号尾号和登记留的手机尾号找 ----------
+const SEARCH_MAX = 50;
+function searchPackages(raw) {
+  const q = String(raw || '').trim().slice(0, 40);
+  if (!q) return { q, items: [], more: false };
+  if (/^\d{1,3}$/.test(q)) return { q, items: [], more: false, hint: '数字至少输 4 位，比如运单号或手机尾号的最后 4 位' };
+  const ql = q.toLowerCase();
+  const has = v => v != null && String(v).toLowerCase().includes(ql);
+  const canteens = new Map(db.all('SELECT id, name FROM canteens').map(c => [c.id, c.name]));
+  const batches = new Map(db.all('SELECT id, code FROM batches').map(b => [b.id, b.code]));
+  const regs = new Map(db.all('SELECT id, batch_id, display_name, tail_hmac FROM registrations').map(r => [r.id, r]));
+  const tailRegs = /^\d{4}$/.test(q) ? new Set([...regs.values()].filter(r => r.tail_hmac && r.tail_hmac === db.hmac(`${r.batch_id}:${q}`)).map(r => r.id)) : new Set();
+  const counts = new Map(db.all('SELECT package_id, items FROM counts').map(c => [c.package_id, J(c.items)]));
+  const concl = new Map(db.all('SELECT package_id, conclusion FROM verifications').map(v => [v.package_id, v.conclusion]));
+  const out = [];
+  for (const p of db.all('SELECT * FROM packages ORDER BY id DESC')) {
+    const reg = regs.get(p.registration_id);
+    const counted = counts.get(p.id) || null;
+    const why = [];
+    if (has(p.waybill)) why.push('运单号');
+    if (tailRegs.has(p.registration_id)) why.push('手机尾号');
+    if (reg && has(reg.display_name)) why.push('捐赠人');
+    if ([...J(p.items), ...(counted || [])].some(i => has(i.name) || has(i.spec))) why.push('物品');
+    if ((counted || []).some(i => has(i.reason) || has(i.reasonNote)) || has(p.problem_note) || has(p.mismatch_note) || has(concl.get(p.id))) why.push('清点或核对的记录');
+    if (has(batches.get(p.batch_id))) why.push('批次');
+    if (has(canteens.get(p.canteen_id))) why.push('食堂');
+    if (has(p.courier) || has(p.pickup_place)) why.push('快递或取件点');
+    if (!why.length) continue;
+    if (out.length === SEARCH_MAX) return { q, items: out, more: true };
+    out.push({ ...staffPackage(p, true), canteen: canteens.get(p.canteen_id) || null, batch_code: batches.get(p.batch_id) || null, counted, conclusion: concl.get(p.id) || null, why });
+  }
+  return { q, items: out, more: false };
+}
+
 // ---------- 路由 ----------
 const routes = [];
 const on = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fn });
@@ -1216,6 +1251,7 @@ function handled() {
   });
 }
 on('GET', '/api/center/handled', req => { needCenter(req); return { days: HANDLED_DAYS, max: HANDLED_MAX, items: handled() }; });
+on('GET', '/api/center/search', req => { needCenter(req); return searchPackages(new URL(req.url, 'http://x').searchParams.get('q')); });
 // 核对：一次确认归属、清点结果和公开哪些照片
 on('POST', '/api/center/pkg/:id/verify', (req, { id }, body) => {
   const a = needCenter(req);

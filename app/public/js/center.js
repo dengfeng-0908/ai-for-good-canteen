@@ -24,7 +24,7 @@ function side(cur) {
     h('div.side-top', {}, h('a.brand-name', { href: '#/' }, logo(38), '长辈食堂 · 中心'), menu),
     h('div.side-body', { onclick: e => { if (e.target.closest('a')) el.classList.remove('open'); } },
       h('a.btn.side-new', { href: '#/new' }, icon('plus', 18), '发布新批次'),
-      h('nav.side-nav', {}, link('#/', 'house', '总览'), link('#/lists', 'clipboard-list', '待处理', b.todo), link('#/lists/handled', 'square-check', '处理过的'),
+      h('nav.side-nav', {}, link('#/', 'house', '总览'), link('#/lists', 'clipboard-list', '待处理', b.todo), link('#/lists/handled', 'square-check', '处理过的'), link('#/search', 'package-search', '查找包裹'),
         link('#/drafts', 'message-circle', '待发消息', b.drafts, true), link('#/people', 'users', '志愿者'), link('/', 'gift', '募捐广场', null, false, true)),
       h('div.side-foot', {}, h('button.nav-link', { type: 'button', onclick: logout }, icon('log-out', 20), '退出'))));
   return el;
@@ -707,6 +707,28 @@ async function drafts(tab) {
     h('nav.tabs', {}, h('a', { href: '#/drafts', class: tab !== 'sent' ? 'on' : '' }, '待发送', cnt(pending.length, true)), h('a', { href: '#/drafts/sent', class: tab === 'sent' ? 'on' : '' }, '已发送', cnt(sent.length))),
     cur.length ? [fil, box] : empty(tab === 'sent' ? '还没有发过的消息' : '都发完了', tab === 'sent' ? null : '核对包裹、发布新批次时，系统会写好消息放在这里。'));
 }
+// ---------- 查找包裹：不限时间，翻得到很多批以前的 ----------
+async function search() {
+  const q = decodeURIComponent((location.hash.match(/^#\/search\?q=(.*)$/) || [])[1] || '');
+  const d = q ? await api.search(q) : null;
+  const inp = h('input', { type: 'search', value: q, placeholder: '运单号（尾号也行）、捐赠人、手机尾号、物品、批次号', 'aria-label': '查找包裹', enterkeyhint: 'search' });
+  const go = e => { e.preventDefault(); const v = inp.value.trim(); if (v) location.hash = `#/search?q=${encodeURIComponent(v)}`; };
+  const result = p => listCard('slate', 'package-search', `#/pkg/${p.id}`,
+    h('div.card-head', {}, h('div', {}, h('div.title', {}, pkgTitle(p)), h('div.tags', { style: 'margin-top:4px' }, statusTag(p.status), flagTags(p.flags))),
+      h('div.right', {}, h('a.btn.secondary.sm', { href: `#/pkg/${p.id}` }, '查看', deskArr()))),
+    h('div.meta', {}, h('span', {}, p.canteen || '—'), h('span', {}, '批次 ', h('b', {}, p.batch_code || '还没归批')), h('span', {}, '捐赠人 ', h('b', {}, p.who || '没人登记'))),
+    h('div.grid-2', {},
+      h('div', {}, h('div.small.muted', {}, '登记写的'), h('div', {}, p.items.length ? p.items.map(itemText).join('、') : '没人登记')),
+      h('div', {}, h('div.small.muted', {}, '食堂实收'), h('div', {}, p.counted ? p.counted.map(i => itemText(i) + (i.reason ? `（${i.reason}${i.reasonNote ? '：' + i.reasonNote : ''}）` : '')).join('、') : '还没清点'))),
+    p.conclusion ? h('div.small', {}, '核对结论：', p.conclusion) : null,
+    h('div.small.muted', {}, Object.entries(p.steps).map(([k, v]) => `${k} ${v}`).join(' · '), h('span.faint', {}, `　找到的地方：${p.why.join('、')}`)));
+  show('#/search', head('查找包裹', '不限时间，很多批以前的也翻得到。单号丢了，可以按物品、捐赠人、食堂或批次号找；搜「过期」能找出清点时记过临期或过期的。'),
+    h('form.card.search-form', { onsubmit: go }, inp, h('button.btn', { type: 'submit' }, icon('package-search', 18), '查找')),
+    !d ? null : d.hint ? h('div.note.info', {}, d.hint)
+      : !d.items.length ? empty(`没找到和「${d.q}」有关的包裹`, '换个说法试试，比如只输运单号最后 4 位，或者物品名里的一两个字。', null, 'package-search')
+      : h('div.stack', {}, h('p.small.muted', {}, d.more ? `先列出最近的 ${d.items.length} 件，再输详细点能缩小范围` : `找到 ${d.items.length} 件，新的在前`), d.items.map(result)));
+  if (!q) inp.focus();
+}
 async function people() {
   const cs = await api.canteens();
   show('#/people', head('志愿者', '每家食堂配一个专属链接；换人或重发后，旧链接立刻失效。手机号只有中心看得到。'),
@@ -746,6 +768,7 @@ function routePage() {
   if ((m = hsh.match(/^#\/lists(?:\/(\w+))?/))) return lists(m[1]);
   if ((m = hsh.match(/^#\/drafts(?:\/(\w+))?/))) return drafts(m[1]);
   if (hsh.startsWith('#/people')) return people();
+  if (hsh.startsWith('#/search')) return search();
   return overview();
 }
 window.addEventListener('hashchange', () => guard(async () => { await route(); window.scrollTo(0, 0); }));

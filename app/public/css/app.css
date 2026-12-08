@@ -834,3 +834,8 @@ body.wide .picker-txt .t { font-size: 15px; }
 .bulk-go { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .photo-sec .ps-note p { margin: 0 0 10px; }
 @media (max-width: 720px) { .bulk .bulk-list li { grid-template-columns: 1fr; gap: 2px; } }
+
+/* 查找包裹：输入框和按钮一行 */
+.search-form { display: flex; flex-direction: row; gap: var(--sp-3); align-items: center; }
+.search-form input { flex: 1; min-width: 0; }
+.search-form .btn { flex: none; }
