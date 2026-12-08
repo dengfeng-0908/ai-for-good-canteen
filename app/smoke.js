@@ -677,6 +677,27 @@ async function main() {
       await post('/api/center/login', { password: 'smoke-pass' });
     }
 
+    // 我的捐赠：这部手机认捐过、登记过的，跨批次列出来；换手机凭登记时留的尾号找回登记过的包裹（网上认捐找不回）
+    {
+      cookie = '';
+      const T1 = 'smokedevice00000000000001', MY_TAIL = '4321';
+      check('我的捐赠：没认捐、没登记过的手机，什么都没有', (await post('/api/pub/mine', { tokens: [] })).json.batches.length === 0 && (await post('/api/pub/mine', { tokens: ['smokedevice-nobody-000001'] })).json.batches.length === 0);
+      await post(`/api/pub/batch/${spSlug}/pledge`, { demandIdx: 1, qty: 1, name: '小克', donorToken: T1 }, { ip: '198.51.100.90' });
+      await post(`/api/pub/batch/${slug}/register`, { photoIds: [], card: { packages: [{ courier: '中通快递', waybill: 'ZT0000000201' }], items: [{ name: '大米', qty: '1', unit: '袋', pkg: 0 }] }, name: '小克', tail: MY_TAIL, pledgedBefore: true, donorToken: T1 }, { ip: '198.51.100.91' });
+      const my = await post('/api/pub/mine', { tokens: [T1] });
+      const mSp = my.json.batches.find(b => b.slug === spSlug), mLx = my.json.batches.find(b => b.slug === slug);
+      check('我的捐赠：跨批次列出这部手机的网上认捐和登记的包裹', my.json.batches.length === 2 && mSp && mSp.pledges.length === 1 && mSp.pledges[0].item === '鸡蛋' && mSp.pledges[0].qty === 1 && !mSp.packages.length && mLx && mLx.packages.length === 1 && mLx.packages[0].tail === '0201' && !mLx.pledges.length, my.text.slice(0, 400));
+      check('我的捐赠：不带尾号、捐赠人称呼以外的个人信息', !my.text.includes(MY_TAIL) && !('donor_token' in mSp.pledges[0]) && !('donor_name' in mSp.pledges[0]));
+      privacyCheck('我的捐赠', my.text);
+      const rec = (await post('/api/pub/mine', { tokens: [], tail: MY_TAIL })).json;
+      check('换了手机凭尾号找回：登记过的包裹回来了，网上认捐不回来', rec.batches.length === 1 && rec.batches[0].slug === slug && rec.batches[0].packages.some(p => p.tail === '0201') && !rec.batches.some(b => b.pledges.length), JSON.stringify(rec.batches.map(b => [b.code, b.packages.length, b.pledges.length])));
+      await post('/api/pub/mine', { tokens: [], tail: '12a4' }, { expect: 400 });
+      check('尾号不是 4 位数字：拒', true);
+      const mp = await fetch(BASE + '/mine');
+      check('「我的捐赠」页能打开', mp.status === 200 && (await mp.text()).includes('donor.js'));
+      await post('/api/center/login', { password: 'smoke-pass' });
+    }
+
     // 服务 B：每天上限、存储上限
     console.log('公网保护：全站每天的识别上限、存储上限（另起一个服务）');
     BASE = `http://127.0.0.1:${PORT_B}`; cookie = '';
