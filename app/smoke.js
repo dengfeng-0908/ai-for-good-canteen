@@ -271,7 +271,7 @@ async function main() {
     check('这趟清点的包裹都核对过了：出到货清单，用实收数（1 桶），不用登记数（2 桶）', ver.arrival.length === 1 && ver.arrival[0].includes('柳溪村长辈食堂收到：压榨一级花生油 1 桶（5L）') && !ver.arrival[0].includes('2 桶') && ver.arrival[0].includes('感谢小鹿'), JSON.stringify(ver.arrival));
     const sum1 = (await post(`/api/center/batch/${nb.id}/summary-draft`)).json;
     check('累计公示：需要、认捐、实收（只算核对过的），差的写还在查', sum1.text.startsWith('柳溪1201 截至') && sum1.text.includes('油需要 5 桶，认捐 2 桶，实收 1 桶，差的 1 桶还在查') && sum1.text.includes('鸡蛋需要 300 枚，认捐 350 枚，实收 0 枚') && !sum1.updated, sum1.text);
-    check('累计公示：还没到、没清点核对的写「在路上或等清点」，不写成「还在查」', sum1.text.includes('鸡蛋需要 300 枚，认捐 350 枚，实收 0 枚，还有 350 枚在路上或等清点。') && (sum1.text.match(/还在查/g) || []).length === 1, sum1.text);
+    check('累计公示：认捐多出实收的不当成没到的（认捐只是意向）；在路上的只数已登记、没核对的包裹', sum1.text.includes('鸡蛋需要 300 枚，认捐 350 枚，实收 0 枚，还有 1 个包裹已登记、在路上或等清点。') && !sum1.text.includes('350 枚在路上') && (sum1.text.match(/还在查/g) || []).length === 1 && sum1.text.includes('认捐是大家报的意向'), sum1.text);
     const sum2 = (await post(`/api/center/batch/${nb.id}/summary-draft`)).json;
     let drafts = (await get('/api/center/drafts')).json;
     check('再点一次累计公示：更新没发的那条，不另写一条', sum2.updated && sum2.id === sum1.id && drafts.filter(d => d.kind === '累计公示' && !d.sent_at).length === 1);
@@ -302,16 +302,16 @@ async function main() {
     check('清点过的包裹，登记的物品不能再改', true);
 
     bd = (await get(`/api/center/batch/${nb.id}`)).json;
-    const mayRice = bd.pledges.find(p => p.donor_name === '阿May' && p.item === '大米');
-    check('认领可选的认捐里有这一批的每一条', pd.pledgeOptions.length === bd.pledges.length && pd.pledgeOptions.some(o => o.id === mayRice.id));
+    check('待认领的包裹：候选是这家食堂在筹的批次，写还差什么；不再推认捐', pd.candidates.length && pd.candidates[0].id === nb.id && /还差/.test(pd.candidates[0].why) && !('pledgeOptions' in pd) && lists2.unclaimed.find(p => p.id === s06a.id).candidates[0].id === nb.id, JSON.stringify(pd.candidates));
     await post(`/api/center/pkg/${s06a.id}/claim`, {}, { expect: 400 });
-    await post(`/api/center/pkg/${s06a.id}/claim`, { pledgeId: mayRice.id });
+    await post(`/api/center/pkg/${s06a.id}/claim`, { batchId: nb.id });
     pd = (await get(`/api/center/pkg/${s06a.id}`)).json;
-    check('还没清点的「待认领」包裹认领到一条认捐上', pd.pkg.status === '待取' && pd.pkg.pledge_id === mayRice.id && !pd.pkg.flags.includes('待认领'));
-    check('认领进操作记录', pd.audit.some(a => a.field === 'pledge_id' && a.after === String(mayRice.id) && a.how === '中心认领') && pd.audit.some(a => a.field === '标记:待认领' && a.after === '无'));
+    check('还没清点的「待认领」包裹认领到一批，不关联认捐', pd.pkg.status === '待取' && pd.pkg.batch_id === nb.id && !pd.pkg.batch_candidate && pd.pkg.pledge_id == null && !pd.pkg.flags.includes('待认领'));
+    check('认领进操作记录', pd.audit.some(a => a.field === 'batch_id' && a.afterText === bd.batch.code && a.how === '中心认领') && pd.audit.some(a => a.field === '标记:待认领' && a.after === '无'));
     const lists3 = (await get('/api/center/lists')).json;
     check('认领后离开「待认领」清单', !lists3.unclaimed.some(p => p.id === s06a.id));
-    await post(`/api/center/pkg/${s06a.id}/claim`, { pledgeId: mayRice.id }, { expect: 409 });
+    check('「处理过的」写「认领到 某批」', (await get('/api/center/handled')).json.items.some(x => x.pkg.id === s06a.id && x.what.includes(`认领到 ${bd.batch.code}`)));
+    await post(`/api/center/pkg/${s06a.id}/claim`, { batchId: nb.id }, { expect: 409 });
     check('不在「待认领」里的包裹不能再认领', true);
 
     const s07a = allPu.find(p => p.pickup_code === '802371');
@@ -351,7 +351,7 @@ async function main() {
     const hd = await get('/api/center/handled');
     const hItems = hd.json.items;
     const hOf = id => hItems.filter(x => x.pkg.id === id).flatMap(x => x.what);
-    check('处理过的：有中心认领，写成「认领到 阿May · 大米 …」', hOf(s06a.id).some(w => w.startsWith('认领到 阿May · 大米')), JSON.stringify(hOf(s06a.id)));
+    check('处理过的：有中心认领，写成「认领到 柳溪1201」', hOf(s06a.id).some(w => w === '认领到 柳溪1201'), JSON.stringify(hOf(s06a.id)));
     check('处理过的：有核对，选了先留在「对不上」的也写上', hOf(pA.id).some(w => w.startsWith('核对并公开，先留在「对不上」里继续跟进：少一桶')), JSON.stringify(hOf(pA.id)));
     check('处理过的：有清除「有问题」，带原因', hOf(s07a.id).includes('清除「有问题」：驿站重新开柜，找到了'), JSON.stringify(hOf(s07a.id)));
     check('处理过的：有中心代标已取走', hOf(np.id).some(w => w.startsWith('代标已取走')), JSON.stringify(hOf(np.id)));
@@ -394,18 +394,18 @@ async function main() {
     check('照到人脸的可以撤下：撤了以后公开进度页看不到', !(await pubB()).includes(`/photo/${gB.id}`));
     check('一趟里还有没核对的包裹：先不出到货清单', vB.arrival.length === 0);
     const eggPledge = bd.pledges.find(x => x.item && x.item.includes('鸡蛋'));
-    const cA = (await get(`/api/center/pkg/${pA.id}`)).json.candidates;
-    check('推荐认捐只推同品类的：小鹿寄的花生油推她认捐的菜籽油，不推她认捐的鸡蛋', cA.length && cA[0].donor === '小鹿' && cA.every(c => /油/.test(c.item)), JSON.stringify(cA.map(c => c.donor + c.item)));
-    const c7 = (await get(`/api/center/pkg/${s07a.id}`)).json.candidates;
-    check('推荐认捐：同品类时数量越接近排越前（实收 30 枚，30 枚的排在 50、60 枚前面）', c7.length === 5 && c7.slice(0, 4).every(c => c.qty === 30) && c7[4].qty === 50 && !('gap' in c7[0]), JSON.stringify(c7.map(c => c.donor + c.qty)));
+    const d7 = (await get(`/api/center/pkg/${s07a.id}`)).json;
+    check('没人登记、清点过的鸡蛋包裹：候选批次按鸡蛋筹没筹满说（柳溪鸡蛋认捐已满）', d7.pkg.flags.includes('待认领') && d7.candidates.length && d7.candidates.find(c => c.id === nb.id).why === '这几样已经筹满' && d7.candidates.find(c => c.id === nb.id).full, JSON.stringify(d7.candidates));
     const v7 = (await post(`/api/center/pkg/${s07a.id}/verify`, { batchId: nb.id, pledgeId: eggPledge.id, publicPhotoIds: [] })).json;
-    check('这趟都核对过了：到货清单把两个包裹的实收合在一起，致谢写到人', v7.arrival.length === 1 && v7.arrival[0].includes('东北大米 2 袋（10kg）') && v7.arrival[0].includes('鸡蛋 30 枚') && v7.arrival[0].includes('小鹿') && v7.arrival[0].includes(eggPledge.donor_name), JSON.stringify(v7.arrival));
+    const d7b = (await get(`/api/center/pkg/${s07a.id}`)).json;
+    check('待认领的包裹：核对时定了批次就能核对，离开待认领；传来的认捐不关联', d7b.pkg.status === '核对过' && !d7b.pkg.flags.includes('待认领') && d7b.pkg.pledge_id == null && !v7.receipt, JSON.stringify(d7b.pkg.flags));
+    check('这趟都核对过了：到货清单把两个包裹的实收合在一起，致谢只写登记了的人', v7.arrival.length === 1 && v7.arrival[0].includes('东北大米 2 袋（10kg）') && v7.arrival[0].includes('鸡蛋 30 枚') && v7.arrival[0].includes('感谢小鹿。'), JSON.stringify(v7.arrival));
     const sum4 = (await post(`/api/center/batch/${nb.id}/summary-draft`)).json;
     check('核对以后累计公示的实收跟着变；单位不同的另列，不硬换算', sum4.text.includes('实收 30 枚，另收到 1 盒（30枚装）') && sum4.id === sum1.id, sum4.text);
-    check('单位混着时只说有没有：按单位分开比，鸡蛋还有在路上的，米认捐 2 袋收到 2 袋就不写', sum4.text.includes('另收到 1 盒（30枚装），还有的在路上或等清点') && sum4.text.includes('另认捐 2 袋，实收 0 斤，另收到 2 袋（10kg）；'), sum4.text);
+    check('都核对过了：不写「在路上」；认捐 350 枚、实收 30 枚也不说差的在查（认捐只是意向）', !sum4.text.includes('在路上') && sum4.text.includes('鸡蛋需要 300 枚，认捐 350 枚，实收 30 枚，另收到 1 盒（30枚装）。') && sum4.text.includes('另认捐 2 袋，实收 0 斤，另收到 2 袋（10kg）；'), sum4.text);
     drafts = (await get('/api/center/drafts')).json;
     const r7 = drafts.find(d => d.kind === '回执' && d.ref === `package:${s07a.id}`);
-    check('只关联认捐、没有登记的包裹：回执「发给」用认捐里的称呼', r7 && r7.to === eggPledge.donor_name, JSON.stringify(r7 && r7.to));
+    check('没人登记的包裹核对后不写回执（不知道发给谁）', !r7, JSON.stringify(r7));
     check('每趟只出一条到货清单', drafts.filter(d => d.kind === '到货清单').length === 2);
 
     console.log('第 6 步：公开进度页；输入手机尾号找回第 2 步的包裹');
@@ -651,6 +651,30 @@ async function main() {
       const ar = adb.prepare(`SELECT * FROM audit WHERE entity = 'pledge' AND entity_id = ? ORDER BY id`).all(mayId);
       adb.close();
       check('操作记录：网上认捐一条、中心作废一条', ar.length === 2 && ar[0].how === '网上认捐' && ar[0].role === '捐赠人' && ar[1].how === '中心作废' && ar[1].field === 'deleted', JSON.stringify(ar.map(a => [a.role, a.how, a.field])));
+    }
+
+    // 没认捐、直接买了寄来的：登记时说一声，登记的东西算进认捐进度（认捐只是意向，包裹不再对到某条认捐上）
+    {
+      cookie = '';
+      const mi = async () => (await get(`/api/pub/batch/${spSlug}`)).json.demand.find(d => d.name === '米').pledged;
+      const m0 = await mi();
+      const regOf = (waybill, items, pledgedBefore) => post(`/api/pub/batch/${spSlug}/register`, { photoIds: [], card: { packages: [{ courier: '中通快递', waybill }], items }, name: '小麦', tail: '', pledgedBefore }, { ip: '198.51.100.80' });
+      const dr = (await regOf('ZT0000000101', [{ name: '东北大米', qty: '20', unit: '斤', pkg: 0 }, { name: '鸡蛋', qty: '', unit: '枚', pkg: 0 }, { name: '毛巾', qty: '2', unit: '条', pkg: 0 }], false)).json;
+      check('登记时选「没认捐过，直接买的」：米 20 斤马上算进进度；没写数量的、这一批没要的不算，并说出来', await mi() === m0 + 20 && JSON.stringify(dr.counted) === JSON.stringify(['米 20 斤']) && JSON.stringify(dr.notCounted) === JSON.stringify(['鸡蛋', '毛巾']), JSON.stringify([m0, dr.counted, dr.notCounted]));
+      const ag = (await regOf('ZT0000000101', [{ name: '东北大米', qty: '20', unit: '斤', pkg: 0 }], false)).json;
+      const cv = (await regOf('ZT0000000104', [{ name: '大米', qty: '1', unit: '袋', pkg: 0 }], false)).json;
+      check('单位和需求不同的（需求按斤、登记写袋）：记下，但说清要中心折算以后才算进进度', await mi() === m0 + 20 && JSON.stringify(cv.toConvert) === JSON.stringify(['米 1 袋']) && !cv.counted.length, JSON.stringify(cv));
+      check('同一个包裹再登记一次：不重复算，告诉捐赠人', await mi() === m0 + 20 && ag.again === 1 && !ag.counted.length);
+      await regOf('ZT0000000102', [{ name: '东北大米', qty: '10', unit: '斤', pkg: 0 }], true);
+      await regOf('ZT0000000103', [{ name: '东北大米', qty: '10', unit: '斤', pkg: 0 }]);
+      check('选「认捐过」的、没问的（老调用方）：不再算一遍', await mi() === m0 + 20);
+      await post('/api/center/login', { password: 'smoke-pass' });
+      const dp = (await get(`/api/center/batch/${sp.id}`)).json.pledges.filter(p => p.source === '直接登记');
+      check('中心认捐明细里看得到「直接登记」的，记了是哪次登记', dp.length === 2 && dp[0].donor_name === '小麦' && dp[0].qty === 20 && dp[0].unit === '斤' && dp[0].registration_id, JSON.stringify(dp));
+      await post(`/api/center/pledge/${dp[0].id}/void`, {}, { expect: 200 });
+      cookie = '';
+      check('乱填的「直接登记」中心能作废，进度回落', await mi() === m0);
+      await post('/api/center/login', { password: 'smoke-pass' });
     }
 
     // 服务 B：每天上限、存储上限

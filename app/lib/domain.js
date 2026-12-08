@@ -3,7 +3,7 @@
 
 const STEPS = ['在路上', '待取', '已取', '已清点', '核对过'];
 const STEP_COL = { 在路上: 'in_transit_at', 待取: 'waiting_at', 已取: 'picked_at', 已清点: 'counted_at', 核对过: 'verified_at' };
-const REASONS = ['少了', '多了', '单位不同', '破损', '东西不一样', '规格不一样', '临期或过期', '找不到对应的认捐', '其他'];
+const REASONS = ['少了', '多了', '单位不同', '破损', '东西不一样', '规格不一样', '临期或过期', '其他'];
 const ANON = '一位爱心人士';
 const TZ = 'Asia/Shanghai';
 
@@ -337,45 +337,39 @@ function arrivalDraft(db, trip, batch, pkgs, baseUrl) {
   return `${fmtDate(trip.confirmed_at)}${cn.name}收到：${items}。感谢${names.length ? names.join('、') : '各位爱心人士'}。照片和进度：${baseUrl}/b/${batch.slug}`;
 }
 // 累计公示：需要、认捐、实收（只算核对过的）。单位不同的原样列出，不硬换算。
-// 认捐比实收多出来的分两种说：核对过、实收比登记少的，才写「差的 N 还在查」；其余的是还在路上或等清点，不能写成像丢了
+// 认捐只是意向，认了 100 斤最后到 50 斤也正常，所以不拿「认捐减实收」当成没到的量。
+// 「还在查」只算核对过、实收比登记少的；「在路上或等清点」数的是登记了这一样、还没核对的包裹（登记的单位常常空着或和需求不同，不硬加数量）
 function summaryDraft(db, batch, baseUrl, now = new Date()) {
   const s = summarize(db, batch);
   const demand = JSON.parse(batch.demand);
-  // 核对过的包裹里，清点时标了「和登记不一样」、实收比登记少的，少多少（按需求行、清点的单位分开记）
-  const lack = s.lines.map(() => new Map());
-  for (const p of db.all(`SELECT p.items reg, c.items got FROM packages p JOIN counts c ON c.package_id = p.id WHERE p.batch_id = ? AND p.status = '核对过'`, batch.id)) {
+  const add = (m, u, n) => m.set(u, (m.get(u) || 0) + n);
+  const lack = s.lines.map(() => new Map()); const pending = s.lines.map(() => 0);
+  for (const p of db.all(`SELECT p.status, p.items reg, c.items got FROM packages p LEFT JOIN counts c ON c.package_id = p.id WHERE p.batch_id = ?`, batch.id)) {
     const reg = JSON.parse(p.reg);
-    for (const it of JSON.parse(p.got)) {
+    if (p.status !== '核对过') {
+      for (const i of new Set(reg.map(it => matchDemand(it.name, demand)))) if (i != null) pending[i] += 1;
+      continue;
+    }
+    // 核对过的包裹里，清点时标了「和登记不一样」、实收比登记少的，少多少（按需求行、清点的单位分开记）
+    for (const it of JSON.parse(p.got || '[]')) {
       if (!it.mismatch) continue;
       const e = reg.find(x => x.name && (x.name.includes(it.name) || it.name.includes(x.name)));
       const i = matchDemand(it.name, demand);
       const d = e ? Number(e.qty) - Number(it.qty) : 0;
-      if (i == null || !(d > 0)) continue;
-      const u = it.unit || demand[i].unit; lack[i].set(u, (lack[i].get(u) || 0) + d);
+      if (i != null && d > 0) add(lack[i], it.unit || demand[i].unit, d);
     }
   }
+  const qtys = m => [...m].map(([u, n]) => `${n} ${u}`).join('、');
   const parts = s.lines.map((L, i) => {
     let t = `${L.name}需要 ${L.qty} ${L.unit}，认捐 ${L.pledged} ${L.unit}`;
     if (L.otherUnits.length) t += `，另认捐 ${L.otherUnits.map(fmtQtyNoName).join('、')}`;
     t += `，实收 ${L.arrived} ${L.unit}`;
     if (L.arrivedOther.length) t += `，另收到 ${L.arrivedOther.map(fmtQtyNoName).join('、')}`;
-    const gap = Math.max(0, L.pledged - L.arrived);
-    const bad = Math.min(gap, lack[i].get(L.unit) || 0);
-    if (L.otherUnits.length || L.arrivedOther.length) {
-      // 单位混着，数不好算，只说有没有：按单位分开比认捐和实收
-      const left = new Map([[L.unit, gap - bad]]);
-      for (const o of L.otherUnits) if (o.unit) left.set(o.unit, (left.get(o.unit) || 0) + (Number(o.qty) || 0));
-      for (const o of L.arrivedOther) if (left.has(o.unit)) left.set(o.unit, left.get(o.unit) - (Number(o.qty) || 0));
-      for (const [u, n] of lack[i]) if (u !== L.unit && left.has(u)) left.set(u, left.get(u) - n);
-      if ([...lack[i].values()].some(n => n > 0)) t += '，有对不上的还在查';
-      if ([...left.values()].some(n => n > 0)) t += '，还有的在路上或等清点';
-    } else {
-      if (bad > 0) t += `，差的 ${bad} ${L.unit}还在查`;
-      if (gap > bad) t += `，还有 ${gap - bad} ${L.unit}在路上或等清点`;
-    }
+    if (lack[i].size) t += `，差的 ${qtys(lack[i])}还在查`;
+    if (pending[i]) t += `，还有 ${pending[i]} 个包裹已登记、在路上或等清点`;
     return t;
   });
-  return `${batch.code} 截至 ${fmtDate(now.toISOString())}：${parts.join('；')}。每个包裹的记录：${baseUrl}/b/${batch.slug}`;
+  return `${batch.code} 截至 ${fmtDate(now.toISOString())}：${parts.join('；')}。认捐是大家报的意向，实收以食堂清点、中心核对的为准。每个包裹的记录：${baseUrl}/b/${batch.slug}`;
 }
 
 // ---------- 导出表格 ----------

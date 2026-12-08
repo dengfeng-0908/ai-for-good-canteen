@@ -110,19 +110,15 @@ async function main() {
     await count(PK.s06a, [{ name: '食用油', qty: 1, unit: '桶', spec: '5L' }]);
     await V.post('/api/vol/trip/confirm', { confirmerName: '厨房某某（示意）', dissent: {} });
 
-    // 中心核对：有系统推荐的认捐就「用这条」；智能柜那件认领到一条油的认捐；花生油少一桶留在清单里跟进；挂面写结论
+    // 中心核对：包裹不对到认捐上，只定批次和登记；智能柜那件没人登记，核对时定归柳溪1201；花生油少一桶留在清单里跟进；挂面写结论
     const verify = async (p, extra = {}) => {
       const d = await C.get(`/api/center/pkg/${p.id}`);
-      // 有人登记的：推荐里称呼也一样才点「用这条」（像真人那样看一眼）；没人登记的按品类认领，在下面单独传
-      const cand = (d.candidates || []).find(c => d.registration && c.donor === d.registration.rawName);
-      return C.post(`/api/center/pkg/${p.id}/verify`, { batchId: S.batchId, registrationId: d.pkg.registration_id, pledgeId: cand ? cand.id : undefined, publicPhotoIds: [], keepMismatch: false, conclusion: '', ...extra });
+      return C.post(`/api/center/pkg/${p.id}/verify`, { batchId: S.batchId, registrationId: d.pkg.registration_id, publicPhotoIds: [], keepMismatch: false, conclusion: '', ...extra });
     };
     await verify(PK.s05a, { keepMismatch: true });
     await verify(PK.s02a); await verify(PK.s01); await verify(PK.s02b);
     await verify(PK.s04, { conclusion: '捐赠人回复另一箱分开寄，到了再单独登记（示意）' });
-    const d7 = await C.get(`/api/center/pkg/${PK.s07a.id}`);
-    const oil = (d7.candidates || [])[0] || d7.pledgeOptions.find(o => o.code === lxBatch.batch.code && /油/.test(o.item) && !/酱油/.test(o.item));
-    await verify(PK.s07a, { pledgeId: oil.id });
+    await verify(PK.s07a);
 
     // ---------- 1. 抽 10 笔逐笔对 ----------
     console.log('抽 10 笔对账');
@@ -133,7 +129,6 @@ async function main() {
     for (const id of sample) {
       const d = await C.get(`/api/center/pkg/${id}`);
       const p = d.pkg, reg = p.items || [], got = d.count ? d.count.items : [];
-      const pl = p.pledge_id ? d.pledgeOptions.find(o => o.id === p.pledge_id) : null;
       const diffs = got.map(g => {
         const r = reg.find(x => x.name && (x.name.includes(g.name) || g.name.includes(x.name)));
         if (!r) return null;
@@ -143,14 +138,14 @@ async function main() {
       const why = [...got.filter(g => g.reason).map(g => `清点：${g.reason}${g.reasonNote ? '，' + g.reasonNote : ''}`),
         d.verification && d.verification.conclusion ? `中心结论：${d.verification.conclusion}` : null,
         d.verification && d.verification.keep_mismatch ? '中心留在「对不上」清单继续跟进' : null,
-        p.flags.includes('待认领') ? '对不上任何登记和认捐，进「待认领」' : null].filter(Boolean);
+        p.flags.includes('待认领') ? '没人登记，进「待认领」' : !p.registration_id && d.verification ? '没人登记，中心核对时定了归这一批' : null].filter(Boolean);
       const inPublic = p.status === '核对过';
       rows.push({ id, code: (await C.get(`/api/center/batch/${p.batch_id}`)).batch.code, label: `${p.courier || '快递'}${p.waybill ? ` 尾号 ${p.tail}` : '（没有运单号）'}`,
-        who: p.who || (pl ? `${pl.donor}（认捐）` : '没人登记'), reg: reg.length ? fmtList(reg) : '—', pledge: pl ? `${pl.donor} ${pl.item} ${pl.qty ?? ''} ${pl.unit || ''}`.trim() : '—',
+        who: p.who || '没人登记', reg: reg.length ? fmtList(reg) : '—',
         got: fmtList(got), diff: !got.length ? '—' : diffs.length ? diffs.join('；') : reg.length ? '一致' : '没有登记可比', why: why.join('；') || '—',
         status: p.status, inPublic, unclaimed: p.flags.includes('待认领'), got_items: got, batch_id: p.batch_id, reg_items: reg });
     }
-    check('每一笔都清点过、能追到谁寄的（登记或认捐）；追不到的挂在「待认领」、不计入公示', rows.every(r => r.got !== '—' && (r.who !== '没人登记' || (r.unclaimed && !r.inPublic))), JSON.stringify(rows.map(r => [r.label, r.who, r.got])));
+    check('每一笔都清点过；有登记的追到人，没人登记的要么中心定了批次、核对过，要么挂在「待认领」、不计入公示', rows.every(r => r.got !== '—' && (r.who !== '没人登记' || (r.unclaimed ? !r.inPublic : r.inPublic && r.why.includes('定了归这一批')))), JSON.stringify(rows.map(r => [r.label, r.who, r.got])));
     check('差异都写了原因：清点时选了原因，核对时写了结论或留在清单里跟进', rows.filter(r => r.diff !== '一致' && r.diff !== '没有登记可比' && r.diff !== '—').every(r => r.why !== '—'));
 
     // 累计公示里的数，和逐笔加总比
@@ -249,12 +244,12 @@ async function main() {
       '在临时实例上用 `tools/seed-demo.js` 造和线上同一套示意数据，再照脚本里的示意剧本把柳溪1201 剩下的包裹取件、清点、核对。数据全部是编的示意样例；草稿里的链接指向那个临时实例，线上打不开。', '',
       `结果：${checks.length} 项检查，${failed.length ? `${failed.length} 项没通过` : '全部通过'}。`, '',
       '## 1. 抽 10 笔对账', '',
-      '机构的验收口径：抽 10 笔，公示数和实收数对得上；对不上的要能指出差在哪一笔。这 10 笔是挑的，不是随机抽的：柳溪1201 照剧本走完的 8 件加云岭1120 的 2 件，有意覆盖一致、少了、没人登记后认领到认捐、留在待认领几种情况。下表每一行是一个包裹，「计入公示」只算中心核对过的。', '',
+      '机构的验收口径：抽 10 笔，公示数和实收数对得上；对不上的要能指出差在哪一笔。这 10 笔是挑的，不是随机抽的：柳溪1201 照剧本走完的 8 件加云岭1120 的 2 件，有意覆盖一致、少了、没人登记、中心定了批次后核对，以及留在待认领几种情况。下表每一行是一个包裹，「计入公示」只算中心核对过的。', '',
       ...(notYet.length ? [`清点了、还没核对的：${notYet.map(x => `${x.code} ${x.label}`).join('；')}。它属于需求品类，但没算进下面的公示实收。`, ''] : []),
-      '| 批次 | 包裹 | 谁寄的 | 登记的 | 关联的认捐 | 实收 | 差异 | 原因和处理 | 状态 | 计入公示 |', '|---|---|---|---|---|---|---|---|---|---|',
-      ...rows.map(r => `| ${[r.code, r.label, r.who, r.reg, r.pledge, r.got, r.diff, r.why, r.status, r.inPublic ? '计入' : '不计入'].map(esc).join(' | ')} |`), '',
+      '| 批次 | 包裹 | 谁寄的 | 登记的 | 实收 | 差异 | 原因和处理 | 状态 | 计入公示 |', '|---|---|---|---|---|---|---|---|---|',
+      ...rows.map(r => `| ${[r.code, r.label, r.who, r.reg, r.got, r.diff, r.why, r.status, r.inPublic ? '计入' : '不计入'].map(esc).join(' | ')} |`), '',
       '累计公示里写的数，和上面逐笔加总（只加核对过的）比：', '',
-      '| 批次 | 物资 | 需要 | 认捐 | 逐笔加总的实收 | 累计公示里写的 | 对得上 | 认捐和实收差在哪几笔 |', '|---|---|---|---|---|---|---|---|',
+      '| 批次 | 物资 | 需要 | 认捐 | 逐笔加总的实收 | 累计公示里写的 | 对得上 | 实收少在哪几笔、哪些还没核对 |', '|---|---|---|---|---|---|---|---|',
       ...pubChecks.map(c => `| ${[c.code, c.name, c.need, c.pledged, c.sum, c.seg, c.ok ? '是' : '否', c.where].map(esc).join(' | ')} |`), '',
       '## 2. 合规扫描', '',
       '把对外的东西都扫一遍：公开接口（募捐广场、每一批的批次页和筹满推荐、「我登记的包裹」、尾号找回）、中心「待发消息」里的全部草稿、中心能下载的全部表格。', '',

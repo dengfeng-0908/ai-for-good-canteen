@@ -449,6 +449,8 @@ details.timeline > summary::-webkit-details-marker { display: none; }
 .need-opt .o-sub { display: block; font-size: 15px; color: var(--amber-fg); font-weight: 600; }
 .need-opt .radio { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; color: #fff; }
 .need-opt.on { border: 2px solid var(--brand); padding: 11.5px 13.5px; }
+.need-opt.plain { grid-template-columns: 1fr 26px; }
+.need-opt.plain .o-sub { color: var(--ink-2); font-weight: 400; }
 .need-opt.on .radio { background: var(--brand); border-color: var(--brand); }
 .need-opt:disabled { background: var(--bg-subtle); border-color: transparent; cursor: default; color: var(--ink-3); }
 .need-opt:disabled .o-sub { color: var(--ink-3); font-weight: 400; }

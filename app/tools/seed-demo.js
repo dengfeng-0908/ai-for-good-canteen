@@ -128,12 +128,12 @@ async function main() {
   await C.post(`/api/center/draft/${notice.id}/sent`, {});
   console.log(`  发布 ${nb.code}，导入认捐`);
 
-  // 捐赠人登记
-  const xiaolu = await register(slug, 's05_orders_pending', { packages: S05, items: S05_ITEMS }, { name: '小鹿', anonymous: false, tail: '5678' });
-  const jiuyue = await register(slug, 's02_station_list', { packages: S02, items: S02_ITEMS }, { name: '九月', anonymous: false, tail: '2468' });
-  const anon = await register(slug, 's01_station_card', { packages: S01, items: S01_ITEMS }, { name: '', anonymous: true, tail: '' });
-  await register(slug, 's15_logistics_signed', { packages: S15, items: S15_ITEMS }, { name: '', anonymous: true, tail: '', note: '两盒鸡蛋，30 枚一盒' });
-  await register(slug, null, { packages: S04_REG, items: S04_ITEMS }, { name: '大橙子', anonymous: false, tail: '' });
+  // 捐赠人登记：接龙表里有的人选「认捐过」；匿名寄大米的那位没接龙，选「没有，直接买的」，登记的 1 袋大米算进认捐进度
+  const xiaolu = await register(slug, 's05_orders_pending', { packages: S05, items: S05_ITEMS }, { name: '小鹿', anonymous: false, tail: '5678', pledgedBefore: true });
+  const jiuyue = await register(slug, 's02_station_list', { packages: S02, items: S02_ITEMS }, { name: '九月', anonymous: false, tail: '2468', pledgedBefore: true });
+  const anon = await register(slug, 's01_station_card', { packages: S01, items: S01_ITEMS }, { name: '', anonymous: true, tail: '', pledgedBefore: false });
+  await register(slug, 's15_logistics_signed', { packages: S15, items: S15_ITEMS }, { name: '', anonymous: true, tail: '', note: '两盒鸡蛋，30 枚一盒', pledgedBefore: true });
+  await register(slug, null, { packages: S04_REG, items: S04_ITEMS }, { name: '大橙子', anonymous: false, tail: '', pledgedBefore: true });
   console.log('  5 位捐赠人登记了 7 个包裹');
 
   // 志愿者：传取件短信（s06、s07、s04），到驿站取件
@@ -162,10 +162,9 @@ async function main() {
   await V.post('/api/vol/trip/confirm', { confirmerName: '厨房某某（示意）', dissent: {} });
   console.log('  清点 2 个包裹（花生油少一桶），食堂确认');
 
-  // 中心核对 s05 的第二个包裹（对上小鹿表格里的鸡蛋认捐），勾物资照片公开 → 回执草稿
+  // 中心核对 s05 的第二个包裹，勾物资照片公开 → 回执草稿
   const d = await C.get(`/api/center/pkg/${pB.id}`);
-  const pledge = d.pledgeOptions.find(o => o.donor === '小鹿' && o.item === '鸡蛋');
-  await C.post(`/api/center/pkg/${pB.id}/verify`, { batchId: nb.id, registrationId: d.pkg.registration_id, pledgeId: pledge ? pledge.id : null, publicPhotoIds: [goodsB], keepMismatch: false, conclusion: '' });
+  await C.post(`/api/center/pkg/${pB.id}/verify`, { batchId: nb.id, registrationId: d.pkg.registration_id, publicPhotoIds: [goodsB], keepMismatch: false, conclusion: '' });
   console.log('  中心核对 1 个包裹，出了回执草稿');
 
   // 另两家示意食堂
