@@ -446,6 +446,12 @@ on('POST', '/api/pub/batch/:slug/register', (req, { slug }, body) => {
       if (info.dest && !info.dest.includes(cn.village)) warnings.push(`截图上的收货地「${info.dest}」不是${cn.name}，中心会再核对`);
       let p = findSame(b.canteen_id, info.waybill, info.pickup_code, info.pickup_place, info.courier);
       if (p) {
+        // 别人（或自己）已经登记过、或记在别的批次里的同一个包裹：照旧并进去，但告诉登记的人，免得以为新建了一件
+        if (p.registration_id || p.batch_id !== b.id) {
+          const at = p.batch_id ? db.get('SELECT code FROM batches WHERE id = ?', p.batch_id)?.code : null;
+          const tail = p.waybill ? `运单号尾号 ${String(p.waybill).slice(-4)} 的` : '这个';
+          warnings.push(`${tail}包裹之前已经登记${at ? `在「${at}」里` : '过'}，这次没有新建，并到了那条记录。`);
+        }
         mergeInto(actor, p, info, 'registration');
         if (!p.registration_id) { db.run('UPDATE packages SET registration_id = ?, items = ? WHERE id = ?', regId, JSON.stringify(items), p.id); db.audit(actor, 'package', p.id, 'registration_id', null, regId); countIn(items); } else if (direct) again++;
         if (p.flag_unclaimed) D.setFlag(db, actor, p, '待认领', false);

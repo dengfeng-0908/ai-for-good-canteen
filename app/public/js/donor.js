@@ -417,10 +417,12 @@ async function tryPage() {
   const role = (ico, cls, name, desc, attrs) => h('a.card.try-card', attrs, tile(ico, `lg ${cls}`, 30),
     h('div', { style: 'min-width:0' }, h('div.dc-name', {}, name), h('p.try-desc', {}, desc)), icon('chevron-right', 22));
   const enterCenter = e => { e.preventDefault(); guard(async () => { await api.tryCenter(); location.href = '/c/'; }, e.currentTarget); };
+  // 演示版在同一个窗口里换身份：当捐赠人前先退出中心，不然登记的包裹会记成「中心转入」
+  const enterDonor = e => { e.preventDefault(); guard(async () => { await api.tryLeaveCenter(); location.href = '/'; }, e.currentTarget); };
   show(page(
     h('div.plaza-brand', {}, logo(48), '长辈食堂'),
     h('header.plaza-head', {}, h('h1', {}, '选个身份看看'), h('p.try-sub', {}, '三种人看到的页面不一样。正式使用时各走各的入口，这一页只在演示版里有。')),
-    role('heart-handshake', '', '我是捐赠人', '看各家食堂缺什么、认捐；寄出以后登记包裹、看进度', { href: '/' }),
+    role('heart-handshake', '', '我是捐赠人', '看各家食堂缺什么、认捐；寄出以后登记包裹、看进度', { href: '/', onclick: d.on ? enterDonor : null }),
     d.on && d.volunteer ? role('truck', 'amber', '我是志愿者', `${d.volunteer.canteen}：去驿站取件，带到食堂拆开清点。正式使用时是中心私下发给志愿者的链接`, { href: d.volunteer.path }) : null,
     role('clipboard-check', 'slate', '我是中心工作人员', d.on ? '发布批次、导入接龙、核对包裹。正式使用要输密码，演示版点了直接进' : '发布批次、导入接龙、核对包裹（要输中心密码）',
       { href: '/c/', onclick: d.on ? enterCenter : null }),

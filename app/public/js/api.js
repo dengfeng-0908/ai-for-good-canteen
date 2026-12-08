@@ -34,6 +34,7 @@ export const donor = {
   plaza: () => get('/api/pub/plaza'),
   tryEntry: () => get('/api/pub/try'),
   tryCenter: () => post('/api/pub/try/center'),
+  tryLeaveCenter: () => post('/api/center/logout'),
   pledge: (slug, demandIdx, qty, name, donorToken) => post(`/api/pub/batch/${enc(slug)}/pledge`, { demandIdx, qty, name, donorToken }),
 };
 
